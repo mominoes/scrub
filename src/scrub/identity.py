@@ -8,11 +8,19 @@ from pathlib import Path
 
 import yaml
 
-# Separator allowed between tokens of a multi-word variant: whitespace and markdown
-# emphasis markers, so line breaks and "**bold** **split**" names still match.
-_SEP = r"[\s*]+"
+# Separator allowed between the letter/digit chunks of a variant: up to 4 of anything that
+# is not a letter or digit. So "555-010-0199" also matches "555–010–0199" (en dash),
+# "555/010/0199", "555 . 010 . 0199" and "5550100199", and names match across line breaks
+# and "**bold**" markers.
+_SEP = r"[\W_]{0,4}"
 _LEFT = r"(?<![A-Za-z0-9])"
 _RIGHT = r"(?![A-Za-z0-9])"
+# Number-only variants (phones, numeric IDs, numeric dates) are bounded by digits only:
+# an extension or label glued on ("0199x12", "Tel555...") does not block the match, but
+# the digits inside a longer, unrelated number ("20100199") do not count.
+_LEFT_NUM = r"(?<!\d)"
+_RIGHT_NUM = r"(?!\d)"
+_CHUNK = re.compile(r"[^\W_]+")
 
 _MONTHS = ["January", "February", "March", "April", "May", "June", "July",
            "August", "September", "October", "November", "December"]
@@ -211,21 +219,41 @@ def _address_variants(addr: str) -> list:
 
 # ---------------------------------------------------------------- compiled forms
 
+def is_numeric(text: str) -> bool:
+    """True if the variant's letters/digits are all digits (e.g. a phone number)."""
+    n = normalize(text)
+    return bool(n) and n.isdigit()
+
+
 def variant_regex(text: str) -> str:
-    """Case-insensitive-ready regex body: flexible whitespace, alnum boundaries."""
-    pieces = [re.escape(p) for p in text.split()]
-    return _LEFT + _SEP.join(pieces) + _RIGHT
+    """Case-insensitive-ready regex body: the variant's letter/digit chunks in order,
+    any short run of punctuation/whitespace between them, and boundaries (digit-only
+    boundaries for number-only variants, letter/digit boundaries otherwise)."""
+    chunks = _CHUNK.findall(text)
+    if not chunks:
+        return re.escape(text)
+    body = _SEP.join(re.escape(c) for c in chunks)
+    if is_numeric(text):
+        return _LEFT_NUM + body + _RIGHT_NUM
+    return _LEFT + body + _RIGHT
 
 
 def compile_replacer(identity: Identity):
     """Single-pass regex (longest variants first) and a parallel list of Variants.
 
     Returns (compiled_regex | None, variants). Group i+1 corresponds to variants[i].
+    Variants that compile to the same pattern are kept once (the first, longest one).
     """
-    vs = identity.variants()
+    vs, bodies, seen = [], [], set()
+    for v in identity.variants():
+        b = variant_regex(v.text)
+        if b.lower() not in seen:
+            seen.add(b.lower())
+            vs.append(v)
+            bodies.append(b)
     if not vs:
         return None, vs
-    body = "|".join(f"({variant_regex(v.text)})" for v in vs)
+    body = "|".join(f"({b})" for b in bodies)
     return re.compile(body, re.IGNORECASE), vs
 
 

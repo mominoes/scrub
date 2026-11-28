@@ -1,4 +1,3 @@
-from scrub import detectors
 from scrub.identity import load_identity, normalize
 from scrub.redact import mask, mask_text, verify_text
 
@@ -70,12 +69,45 @@ def test_verifier_ignores_masks():
     assert verify_text("Xxxxxxxx 0000-00-00 (000) 000-0000 xxxx@xxxxxxx.xxx 00000000000", ID) == []
 
 
-def test_detectors():
-    text = "a@b.org 416-555-0123 K1A 0B1 12345-6789 123456789 date 2026-01-15 BP 138/88"
-    cats = [c for _, _, c in detectors.find(text)]
-    assert cats == ["auto:email", "auto:phone", "auto:postal", "auto:zip4", "auto:id"]
-    assert detectors.scan(text) == ["email", "id", "phone", "postal", "zip4"]
-    assert detectors.scan(mask_text(text, ID)[0]) == []
+# ID's phone is +1 555-010-0199, account 1234-567-890-AB
+import pytest  # noqa: E402
+
+
+@pytest.mark.parametrize("text", [
+    "Tel 555–010–0199",       # en dash
+    "Tel 555—010—0199",       # em dash
+    "Tel 555/010/0199",
+    "Tel 555 . 010 . 0199",
+    "Tel 555-010-0199x12",              # extension glued on
+    "Phone555-010-0199",                # label glued on
+    "Acct 1234–567–890–AB",
+])
+def test_redactor_matches_other_separators(text):
+    masked, counts = mask_text(text, ID)
+    assert counts and masked != text, text
+    assert verify_text(masked, ID) == [], masked
+
+
+@pytest.mark.parametrize("text", ["MRN 20100199 seen", "Ref 2010-0199-77",
+                                  "code 155501001990"])
+def test_phone_digits_inside_longer_numbers_are_not_identifiers(text):
+    from scrub.redact import verify_ocr_text
+    assert mask_text(text, ID) == (text, {})
+    assert verify_text(text, ID) == []
+    assert verify_ocr_text(text, ID) == []
+
+
+def test_verifier_still_catches_any_separator():
+    # the verifier strips all punctuation, so even odd spellings are flagged
+    for text in ["Tel 555_010_0199", "Tel 555--010--0199", "Tel (555)010 0199"]:
+        assert verify_text(text, ID) == ["phone"], text
+
+
+def test_only_identity_values_are_redacted():
+    # no built-in detectors: numbers, emails etc. not in the identity file are left alone
+    text = "a@b.org 416-555-0123 K1A 0B1 12345-6789 123456789 date 2026-01-15"
+    assert mask_text(text, ID) == (text, {})
+    assert verify_text(text, ID) == []
 
 
 def test_normalize():

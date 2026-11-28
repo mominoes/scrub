@@ -99,7 +99,7 @@ def test_scanned_page_needs_ocr(tmp_path, persona):
     page.insert_image(page.rect, pixmap=pix)
     p = tmp_path / "scan.pdf"
     doc.save(str(p))
-    res = redact_pdf(p, persona)
+    res = redact_pdf(p, persona, ocr="off")
     assert res.status == NEEDS_OCR and res.data == b""
 
 
@@ -139,3 +139,18 @@ def test_identifier_glued_to_punctuation(tmp_path, persona, line):
     assert res.status == OK
     low = page_text(res.data).lower()
     assert "jonathan" not in low and "testperson" not in low and "ref0042" not in low
+
+
+def test_explain_shows_where_and_shape_but_no_values(tmp_path, persona):
+    # "Test-person": the redactor's word match misses it, the normalized verifier doesn't
+    p = make_pdf(tmp_path / "split.pdf",
+                 lines=["Seen by Test-person today", "padding text for the page to count"])
+    res = redact_pdf(p, persona)
+    assert res.status == LEAK and res.explain == []  # explain is opt-in
+    res = redact_pdf(p, persona, explain=True)
+    assert res.status == LEAK and res.data == b""
+    assert len(res.explain) == 1
+    assert res.explain[0].startswith(
+        'p1 text: name via normalized check: "Xxxx xx [Xxxx-xxxxxx] xxxxx')
+    joined = " ".join(res.explain).lower()
+    assert "test" not in joined and "person" not in joined and "seen" not in joined

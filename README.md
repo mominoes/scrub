@@ -25,8 +25,8 @@ cp identity.example.yaml identity.yaml   # then edit identity.yaml in your own e
 
 `identity.yaml` (gitignored) lists what to redact: names, DOB, addresses, phones, emails,
 account numbers, extra terms. Variants (name orderings, initials, date and phone formats)
-are generated automatically. Email, phone, postal code and 8+ digit numbers are also caught
-by built-in detectors.
+are generated automatically. There are no built-in detectors: only values in your identity
+file are redacted, so list every sensitive number (accounts, SSN/SIN, member IDs) under `ids`.
 
 ## Use
 
@@ -35,6 +35,11 @@ by built-in detectors.
 .venv/bin/scrub ~/Documents/taxes/            # folders are walked; layout is mirrored
 .venv/bin/scrub                               # no args: everything in data/incoming/
 ```
+
+Scanned pages (no text layer) are OCR'd on-device with Apple Vision (macOS; installed with
+everything else). The result line says so: `OK scan.pdf (ocr p1-3; name×2, dob×1)`.
+`--ocr force` OCRs every page, which also catches identifiers drawn inside images on text
+pages; `--ocr off` refuses scanned pages as before.
 
 Or just ask Claude Code: "scrub `<drag a PDF in>`". The `scrub-pdf` skill runs the command
 without opening the file, then reads the redacted copy.
@@ -49,15 +54,25 @@ contents to the model.
 - Matches are removed from the PDF (text, and pixels of images underneath), not just covered.
 - Links, annotations, form fields, metadata, outline and attachments are stripped.
 - The output is re-opened and checked by an independent normalized matcher; any leftover
-  identifier means `FAILED ... leak` and no file.
+  identifier means `FAILED ... leak` and no file. Add `--explain` to see where each leftover
+  is, as a shape-only mask (`phone via normalized check: "Xxx [000–000–0000] xx"`).
+  Number-only values (phones, numeric IDs) don't count when they sit inside a longer
+  number, and any punctuation between their digit groups matches (`–`, `/`, `.`). OCR'd pages are rendered again and
+  re-OCR'd, and that check also tolerates look-alike characters (`0`/`O`, `1`/`l`/`I`) and
+  one-character misreads.
+- Page images for OCR stay in memory; nothing is written to disk.
 - Identifiers in a file name are masked in the output name.
 
 ## Limits
 
-- Scanned PDFs (no text layer) are refused (`needs_ocr`); OCR is not built in yet.
-- Text drawn inside images is only redacted where the page has a text layer for it.
-- Only what's in your identity file or the built-in detectors is redacted. Skim the output
-  before sharing it more widely.
+- OCR is macOS only. Elsewhere, scanned pages are refused (`needs_ocr`).
+- OCR misses handwriting, stamps, and very poor or skewed scans; an identifier OCR cannot
+  read cannot be redacted (or flagged).
+- On text pages, text drawn inside images is only redacted where the page has a text layer
+  for it, unless you use `--ocr force`.
+- Only what's in your identity file is redacted. Unlisted numbers, and other people's
+  emails, phones and addresses, are left as they are. Skim the output before sharing it
+  more widely.
 - Masks keep length and capitalization, so they leak word shape.
 
 ## Tests

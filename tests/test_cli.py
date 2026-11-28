@@ -86,3 +86,32 @@ def test_name_collision_in_one_run(tmp_path, capsys):
 def test_missing_identity_file(tmp_path, capsys):
     code, _, err = run(capsys, tmp_path=tmp_path, persona_file=tmp_path / "nope.yaml")
     assert code == 2 and "identity file not found" in err
+
+
+def test_explain_on_leak(tmp_path, capsys):
+    src = make_pdf(tmp_path / "split.pdf",
+                   lines=["Seen by Test-person today", "padding text for the page to count"])
+    pf = persona_file(tmp_path)
+    code, out, _ = run(capsys, str(src), tmp_path=tmp_path, persona_file=pf)
+    assert code == 1 and "FAILED split.pdf (leak: name)" in out and "EXPLAIN" not in out
+    code, out, _ = run(capsys, str(src), "--explain", tmp_path=tmp_path, persona_file=pf)
+    assert '  EXPLAIN: p1 text: name via normalized check: "Xxxx xx [Xxxx-xxxxxx]' in out
+    assert "person" not in out.lower()
+
+
+def test_scanned_file_ocr_line_and_off(tmp_path, capsys):
+    import pytest
+
+    from conftest import rasterize
+    from scrub import ocr
+    (tmp_path / "in").mkdir()
+    scan = rasterize(make_pdf(tmp_path / "s_src.pdf"), tmp_path / "in" / "scan.pdf")
+    pf = persona_file(tmp_path)
+    code, out, _ = run(capsys, str(scan), "--ocr", "off", tmp_path=tmp_path, persona_file=pf)
+    assert code == 1 and "FAILED scan.pdf (needs_ocr)" in out and "HINT:" in out
+    assert not (tmp_path / "data" / "scrubbed" / "scan.pdf").exists()
+    if not ocr.available():
+        pytest.skip("OCR (ocrmac) not available")
+    code, out, _ = run(capsys, str(scan), tmp_path=tmp_path, persona_file=pf)
+    assert code == 0 and "OK scan.pdf (ocr p1; " in out, out
+    assert (tmp_path / "data" / "scrubbed" / "scan.pdf").is_file()

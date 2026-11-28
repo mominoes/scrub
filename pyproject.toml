@@ -7,7 +7,14 @@ name = "scrub"
 version = "0.2.0"
 description = "Redact personal information from PDFs with deterministic code, before sharing them with an LLM"
 requires-python = ">=3.11"
-dependencies = ["pymupdf", "pyyaml", "gdown"]
+dependencies = [
+    "pymupdf",
+    "pyyaml",
+    "gdown",
+    # OCR for scanned pages (Apple Vision, on-device). macOS only; elsewhere scanned
+    # pages fail with needs_ocr.
+    "ocrmac; sys_platform == 'darwin'",
+]
 
 [project.optional-dependencies]
 dev = ["pytest"]

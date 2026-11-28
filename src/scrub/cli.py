@@ -85,6 +85,11 @@ def _collect(arg_paths, incoming, out_dir):
     return files, bad_args, skipped
 
 
+def format_pages(nums):
+    from .redact import format_pages as fp
+    return fp(nums)
+
+
 def _fmt_counts(counts):
     if not counts:
         return "nothing found"
@@ -108,6 +113,9 @@ class ScrubOutcome:
     warnings: list = field(default_factory=list)
     arg: int | None = None                        # path_error only
     source_label: str = ""                        # masked name, for non-ok messages
+    ocr_pages: list = field(default_factory=list) # 1-based pages that were OCR'd
+    hint: str = ""                                # failures: what to do next
+    explain: list = field(default_factory=list)   # leak + --explain: shape-only lines
 
     def to_dict(self):
         return asdict(self)
@@ -128,9 +136,9 @@ def _safe_rel(rel: Path, identity):
     return safe, counts
 
 
-def scrub_paths(paths, identity, incoming, out_dir) -> list:
+def scrub_paths(paths, identity, incoming, out_dir, ocr="auto", explain=False) -> list:
     """Redact the PDFs in `paths` (empty = incoming dir) into out_dir. Originals are
-    never modified or moved. Returns list[ScrubOutcome]."""
+    never modified or moved. ocr: auto | off | force. Returns list[ScrubOutcome]."""
     from . import redact
     files, bad_args, skipped = _collect(list(paths), Path(incoming), Path(out_dir))
     out = [ScrubOutcome("path_error", arg=i) for i in bad_args]
@@ -147,10 +155,11 @@ def scrub_paths(paths, identity, incoming, out_dir) -> list:
             out.append(ScrubOutcome("error", source_label=label,
                                     findings=["output name collision"]))
             continue
-        res = redact.redact_pdf(src, identity)
+        res = redact.redact_pdf(src, identity, ocr=ocr, explain=explain)
         if res.status != redact.OK:
             out.append(ScrubOutcome(res.status, findings=list(res.findings),
-                                    source_label=label))
+                                    source_label=label, ocr_pages=list(res.ocr_pages),
+                                    hint=res.hint, explain=list(res.explain)))
             continue
         dest = Path(out_dir) / safe
         dest.parent.mkdir(parents=True, exist_ok=True)
@@ -162,7 +171,8 @@ def scrub_paths(paths, identity, incoming, out_dir) -> list:
         for k, n in name_counts.items():
             counts[f"filename:{k}"] = n
         out.append(ScrubOutcome("ok", output=label, counts=counts,
-                                warnings=list(res.warnings), source_label=label))
+                                warnings=list(res.warnings), source_label=label,
+                                ocr_pages=list(res.ocr_pages)))
     return out
 
 
@@ -172,7 +182,8 @@ def cmd_scrub(args):
         return 2
     data = Path(args.data_dir) if args.data_dir else _repo_root() / "data"
     out_dir = Path(args.out) if args.out else data / "scrubbed"
-    outcomes = scrub_paths(args.paths, identity, data / "incoming", out_dir)
+    outcomes = scrub_paths(args.paths, identity, data / "incoming", out_dir, ocr=args.ocr,
+                           explain=args.explain)
     n = {"ok": 0, "failed": 0, "non_pdf": 0, "path_error": 0}
     for o in outcomes:
         if o.status == "path_error":
@@ -182,13 +193,18 @@ def cmd_scrub(args):
             n["non_pdf"] += 1
         elif o.status == "ok":
             n["ok"] += 1
-            print(f"OK {o.output} ({_fmt_counts(o.counts)})")
+            ocr = f"ocr {format_pages(o.ocr_pages)}; " if o.ocr_pages else ""
+            print(f"OK {o.output} ({ocr}{_fmt_counts(o.counts)})")
             for w in o.warnings:
                 print(f"  WARNING: {w}")
         else:
             n["failed"] += 1
             why = o.status + (": " + ", ".join(o.findings) if o.findings else "")
             print(f"FAILED {o.source_label} ({why}); nothing written")
+            for line in o.explain:
+                print(f"  EXPLAIN: {line}")
+            if o.hint:
+                print(f"  HINT: {o.hint}")
     print(f"Summary: {n['ok']} scrubbed into {out_dir}, {n['failed']} failed"
           + (f", {n['non_pdf']} non-PDF skipped" if n["non_pdf"] else "")
           + (f", {n['path_error']} path error(s)" if n["path_error"] else ""))
@@ -230,6 +246,12 @@ def build_parser():
     p.add_argument("paths", nargs="*", help="PDF files or directories; omit for data/incoming")
     p.add_argument("--identity", help="identity YAML (default: ./identity.yaml in repo root)")
     p.add_argument("--out", help="output directory (default: data/scrubbed)")
+    p.add_argument("--ocr", choices=["auto", "off", "force"], default="auto",
+                   help="auto: OCR only scanned pages (default); force: OCR every page, "
+                        "which also reads text inside images; off: refuse scanned pages")
+    p.add_argument("--explain", action="store_true",
+                   help="on a leak, show where each leftover identifier is and which check "
+                        "found it, as a shape-only mask (letters -> X/x, digits -> 0)")
     p.add_argument("--data-dir", help=argparse.SUPPRESS)
     p.set_defaults(func=cmd_scrub)
     return p

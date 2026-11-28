@@ -51,13 +51,23 @@ Run via `.venv/bin/scrub` (or `scrub` if the venv is active).
 - `scrub [PATH ...]`: redact PDFs. PATH can be files or directories anywhere on disk; with
   no args it processes `data/incoming/`. Writes `data/scrubbed/<same name>.pdf` (directory
   inputs mirror their layout; identifiers found in a file name are masked). `--out DIR`
-  overrides the output folder; `--identity PATH` overrides the identity file (tests only).
+  overrides the output folder; `--identity PATH` overrides the identity file (tests only);
+  `--ocr auto|force|off` (default `auto`: OCR only scanned pages; `force`: every page, which
+  also reads text inside images; `off`: refuse scanned pages).
   Originals are never modified. One line per file:
-  - `OK name.pdf (counts)`: redacted and verified clean.
-  - `FAILED ... needs_ocr`: page with no text layer (scanned). Nothing written.
+  - `OK name.pdf (counts)`: redacted and verified clean. `(ocr p1-3; counts)` means those
+    pages were scanned and redacted via OCR.
+  - `FAILED ... needs_ocr`: scanned page and OCR is unavailable (not macOS, `ocrmac`
+    missing) or `--ocr off`. Nothing written.
   - `FAILED ... encrypted`: password-protected. Nothing written.
   - `FAILED ... leak: <categories>`: the verifier found a leftover identifier. Nothing written.
   - `FAILED ... error`: could not process. Nothing written.
+  - Failures may carry an indented `HINT:` line saying what to do next; relay it.
+  - `--explain`: on a leak, adds `EXPLAIN:` lines with where the leftover is (`p2 text`,
+    `p1 ocr`, `metadata ...`), which check found it (`word`, `normalized`, `ocr-fuzzy`) and
+    a shape-only view of it with context, e.g. `phone via normalized check: "Xxx
+    [000–000–0000] xx"`. Letters/digits are masked; punctuation is kept because it usually
+    explains the miss. Safe to read and relay.
 - `scrub fetch-drive-folder URL [--out DIR]`: download a PUBLIC ("anyone with the link")
   Google Drive folder straight to disk (default `data/incoming/`), then run `scrub`.
 
@@ -65,16 +75,19 @@ Run via `.venv/bin/scrub` (or `scrub` if the venv is active).
 
 - `identity.py`: loads the identity file and generates match variants (name orderings and
   initials, DOB formats, phone/ID/postal formats).
-- `detectors.py`: regexes for email, phone, postal code, ZIP+4, and 8+ digit numbers.
+- `ocr.py`: `ocr_page(pixmap) -> [(word, rect)]` via Apple Vision (`ocrmac`, macOS only).
+  Pages are rendered in memory, never written to disk.
 - `redact.py`: finds identifier words, removes them with PyMuPDF redactions (text and the
   pixels of any image underneath), redraws the affected lines with masks, strips links,
   annotations, form fields, metadata, outline and attachments, then re-opens the output and
-  re-verifies it with an independent normalized check. Fails closed: no bytes on any problem.
+  re-verifies it with an independent normalized check. Scanned pages are OCR'd: identifier
+  word boxes are blanked in the image and masks drawn on top; verification re-OCRs the
+  output with confusable-aware fuzzy matching. Fails closed: no bytes on any problem.
 - `cli.py`: path handling and output writing.
 
-Known limits: scanned pages are refused (no OCR yet); text drawn inside images is only
-redacted where the page has a text layer for it; identifiers not in the identity file or the
-built-in detectors are not caught. Say so when handing results to the user.
+Known limits: OCR is macOS only and misses handwriting, stamps and poor scans; on text
+pages, text inside images is only redacted with `--ocr force`; identifiers not in the
+identity file are not caught (there are no built-in detectors). Say so when handing results to the user.
 
 ## 6. Skills
 

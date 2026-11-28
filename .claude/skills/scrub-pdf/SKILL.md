@@ -23,20 +23,31 @@ digits -> `0`, punctuation unchanged) and writes a redacted PDF with the same fi
    - `.venv/bin/scrub /path/to/file.pdf` (files or folders; several allowed)
    - `.venv/bin/scrub` with no arguments processes `data/incoming/`
    - `--out DIR` changes the output folder.
+   - `--ocr force` also OCRs text pages, catching identifiers drawn inside images (e.g. a
+     scanned ID pasted into a text PDF). Suggest it when a result has an image WARNING.
+     `--ocr off` refuses scanned pages.
 4. Read the summary lines:
    - `OK name.pdf (name×2, phone×1, ...)`: redacted copy written to `data/scrubbed/name.pdf`.
      Counts are per category; `WARNING` lines mention images the scrubber can't read.
-   - `FAILED ... needs_ocr`: scanned pages with no text layer; can't be redacted yet.
+   - `OK name.pdf (ocr p1-3; ...)`: those pages were scans, redacted via on-device OCR.
+     Tell the user OCR can miss handwriting, stamps and poor scans.
+   - `FAILED ... needs_ocr`: scanned page and OCR is unavailable. On macOS, run the
+     `setup-scrub` skill again (it installs OCR), then retry. Elsewhere, scanned PDFs are
+     not supported.
+   - Failures may have an indented `HINT:` line; relay it in plain language.
    - `FAILED ... encrypted`: password protected; ask the user to save an unlocked copy.
    - `FAILED ... leak: <categories>`: the verifier still found an identifier; nothing was
-     written. Suggest adding variants to the identity file (`extra_terms`).
+     written. Re-run the same command with `--explain` to see where it is and its shape
+     (e.g. `phone via normalized check: "Xxx [000–000–0000] xx"`; letters/digits masked,
+     punctuation kept). Use that to tell the user which spelling or format to add to
+     the identity file (`extra_terms` or another `ids` entry). Never ask for the value.
    - `FAILED ... error`: could not process.
    Nothing is written for any failed file, so there is nothing to read.
 5. For `OK` files, open the redacted copy with the Read tool at `data/scrubbed/<name>.pdf`
    and do whatever the user asked with it. Tell them redaction is pattern-based: identifiers
-   not in their identity file or the built-in detectors (email, phone, postal code, 8+ digit
-   numbers) are NOT removed, and text inside images is not touched, so they should skim the
-   copy before sharing it elsewhere.
+   not in their identity file are NOT removed (there are no built-in detectors, so unlisted
+   numbers and other people's emails, phones and addresses stay), and on text pages text
+   inside images is only handled with `--ocr force`, so they should skim the copy before sharing it elsewhere.
 
 ## Notes
 
