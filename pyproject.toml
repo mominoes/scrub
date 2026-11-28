@@ -3,24 +3,21 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "healthbot"
-version = "0.1.0"
-description = "Privacy-preserving health records scrubber and knowledge base"
+name = "scrub"
+version = "0.2.0"
+description = "Redact personal information from PDFs with deterministic code, before sharing them with an LLM"
 requires-python = ">=3.11"
-dependencies = ["pymupdf", "pymupdf4llm", "pyyaml", "python-dateutil", "gdown"]
+dependencies = ["pymupdf", "pyyaml", "gdown"]
 
 [project.optional-dependencies]
-dev = ["pytest", "reportlab", "httpx"]
-web = ["fastapi", "uvicorn", "claude-agent-sdk", "markdown-it-py"]
+dev = ["pytest"]
 
 [project.scripts]
-healthbot = "healthbot.cli:main"
+scrub = "scrub.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
 
-[tool.setuptools.package-data]
-"healthbot.web" = ["static/*"]
-
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["tests"]

@@ -227,3 +227,5 @@ data/**
 !data/**/.gitkeep
 identity.yaml
 .venv/
+!data/sample/
+!data/sample/**

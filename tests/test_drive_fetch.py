@@ -3,8 +3,8 @@ import types
 
 import pytest
 
-from healthbot import cli
-from healthbot.drive_fetch import FetchError, _classify, fetch_public_folder, folder_id
+from scrub import cli
+from scrub.drive_fetch import FetchError, _classify, fetch_public_folder, folder_id
 
 
 def test_folder_id_from_url():
@@ -93,8 +93,7 @@ def test_cli_moves_skipped_files_aside(tmp_path, monkeypatch):
         "quota.pdf": b"<!DOCTYPE html>blocked</html>",
     })
     out = tmp_path / "incoming"
-    args = cli.build_parser().parse_args(
-        ["fetch-drive-folder", "1xyzABCDEFGHIJKLMNOP", "--out", str(out)])
+    args = cli.build_drive_parser().parse_args(["1xyzABCDEFGHIJKLMNOP", "--out", str(out)])
     code = args.func(args)
     assert code == 0
     assert (out / "lab.pdf").is_file()

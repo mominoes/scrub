@@ -1,0 +1,15 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 '/Users/mdaanish/dev/mominoes/scrub/.codex/hooks/guard_private.py'"
+          }
+        ]
+      }
+    ]
+  }
+}
