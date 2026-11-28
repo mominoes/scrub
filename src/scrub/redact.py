@@ -24,7 +24,7 @@ MIN_SUBSTRING_LEN = 5
 FILL = (0.85, 0.85, 0.85)
 # OCR boxes hug the glyphs; grow them (fraction of box height) so no ink survives.
 # Less sideways: word gaps are only ~0.25 of the height and neighbours must stay legible.
-OCR_PAD_Y, OCR_PAD_X = 0.2, 0.08
+OCR_PAD_Y, OCR_PAD_X = 0.08, 0.05
 
 OK, NEEDS_OCR, ENCRYPTED, LEAK, ERROR = "ok", "needs_ocr", "encrypted", "leak", "error"
 OCR_MODES = ("auto", "off", "force")
@@ -41,7 +41,7 @@ class Result:
     detail: str = ""
     ocr_pages: list = field(default_factory=list)  # 1-based page numbers that were OCR'd
     hint: str = ""                    # what to do next (failures only); no values
-    explain: list = field(default_factory=list)  # leak + explain=True: shape-only lines
+    explain: list = field(default_factory=list)  # explain=True: shape-only lines
 
 
 def mask(s: str) -> str:
@@ -135,6 +135,8 @@ def verify_text(text: str, identity: Identity) -> list:
 # OCR misreads look-alike characters; fold them so "Testpers0n" / "Jonathan" with an
 # l-for-I still match. Used only on OCR text: it would over-match on real text layers.
 _FOLD = str.maketrans({"0": "o", "1": "l", "i": "l", "|": "l"})
+_LETTER_LIKE_DIGITS = set("01")        # can be misread o / l / I
+_DIGIT_LIKE_LETTERS = set("oli")       # can be misread 0 / 1
 
 
 def _fold(s: str) -> str:
@@ -186,11 +188,20 @@ def _approx_find(hay: str, needle: str, same_length: bool = False):
 
 
 def fuzzy_spans(text: str, identity: Identity) -> list:
-    """[(start, end, category)] of OCR-tolerant matches of identity variants in text.
+    """[(start, end, category)] of OCR-tolerant matches of identity variants in text."""
+    return [(a, b, cat) for a, b, cat, _ in _fuzzy_matches(text, identity)]
+
+
+def _fuzzy_matches(text: str, identity: Identity) -> list:
+    """[(start, end, category, variant text)]; see fuzzy_spans.
 
     Long variants (>= MIN_SUBSTRING_LEN normalized chars) match with confusables folded
-    and up to one edit, across spaces and punctuation; short ones match exactly after
-    folding, word-bounded.
+    and up to one edit, across punctuation; short ones match exactly after folding,
+    word-bounded. A fuzzy match must look like an OCR misread of the value:
+    - a one-word value must match inside one word (no gluing "20 min..." together), and
+      any non-number value must match whole words (not the middle of "20minutes");
+    - a letters-only value may contain digits only where they look like letters (0, 1),
+      and a number-only value may contain letters only where they look like digits.
     """
     folded = _fold(text)
     keep = [i for i, c in enumerate(folded) if c.isascii() and c.isalnum()]
@@ -201,15 +212,30 @@ def fuzzy_spans(text: str, identity: Identity) -> list:
         if not n:
             continue
         if len(n) >= MIN_SUBSTRING_LEN:
+            raw = normalize(v.text)
             # numbers: substitutions only, so a neighbouring digit can't be pulled in
-            numeric = normalize(v.text).isdigit()
+            numeric = raw.isdigit()
+            alpha = raw.isalpha()
+            one_word = not any(c.isspace() for c in v.text.strip())
             for a, b in _approx_find(norm, n, same_length=numeric):
                 a, b = keep[a], keep[b - 1] + 1
-                if not numeric or _digit_bounded(text, a, b):
-                    spans.append((a, b, v.count_key))
+                seen = text[a:b]
+                if numeric and not _digit_bounded(text, a, b):
+                    continue
+                if not numeric and ((a > 0 and text[a - 1].isalnum())
+                                    or (b < len(text) and text[b].isalnum())):
+                    continue  # must be whole word(s), not the middle of "20minutes"
+                if one_word and any(c.isspace() for c in seen):
+                    continue
+                if alpha and any(c.isdigit() and c not in _LETTER_LIKE_DIGITS for c in seen):
+                    continue
+                if numeric and any(c.isalpha() and c.lower() not in _DIGIT_LIKE_LETTERS
+                                   for c in seen):
+                    continue
+                spans.append((a, b, v.count_key, v.text))
         else:
             for m in re.finditer(variant_regex(_fold(v.text)), folded, re.IGNORECASE):
-                spans.append((m.start(), m.end(), v.count_key))
+                spans.append((m.start(), m.end(), v.count_key, v.text))
     return spans
 
 
@@ -232,12 +258,15 @@ def verify_ocr_text(text: str, identity: Identity) -> list:
 # ------------------------------------------------------------------ leak explanations
 EXPLAIN_CONTEXT = 15
 MAX_EXPLAIN = 20
+MAX_REDACTED = 300
 
 
 def _shape(s: str) -> str:
-    """Stricter than mask(): every letter of any script -> X/x, every digit -> 0."""
-    return "".join("0" if c.isdigit() else "X" if c.isupper() else "x" if c.isalnum() else c
-                   for c in s)
+    """Stricter than mask(): every letter of any script -> X/x, every digit -> 0.
+    Whitespace other than a plain space or newline (e.g. a non-breaking space, which
+    PDFs use to glue words together) is shown as '·' so it stays visible."""
+    return "".join("0" if c.isdigit() else "X" if c.isupper() else "x" if c.isalnum()
+                   else "·" if c.isspace() and c not in " \n\r\t" else c for c in s)
 
 
 def explain_hit(where: str, cat: str, check: str, text: str, a: int, b: int) -> str:
@@ -247,7 +276,7 @@ def explain_hit(where: str, cat: str, check: str, text: str, a: int, b: int) -> 
     s, e = max(0, a - EXPLAIN_CONTEXT), min(len(text), b + EXPLAIN_CONTEXT)
     shown = _shape(text[s:a]) + "[" + _shape(text[a:b]) + "]" + _shape(text[b:e])
     shown = " ".join(shown.split())
-    return f'{where}: {cat} via {check} check: "{shown}"'
+    return f'leftover {where}: {cat} via {check} check: "{shown}"'
 
 
 def _explain_lines(hits) -> list:
@@ -263,21 +292,51 @@ def _explain_lines(hits) -> list:
     return [explain_hit(w, c, k, t, a, b) for w, t, (c, k, a, b) in kept[:MAX_EXPLAIN]]
 
 
-def _page_hits(words, identity: Identity, fuzzy: bool = False):
-    """({word index: masked?}, [category per match]) for the words on one page."""
+def _exact_matches(text: str, identity: Identity) -> list:
+    """[(start, end, category, variant text)] of the redactor's own matches (unmerged)."""
+    rx, variants = compile_replacer(identity)
+    if rx is None:
+        return []
+    return [(m.start(), m.end(), variants[m.lastindex - 1].count_key,
+             variants[m.lastindex - 1].text) for m in rx.finditer(text)]
+
+
+def _page_hits(words, identity: Identity, fuzzy: bool = False, explain=None, where=""):
+    """({word index: masked?}, [category per match]) for the words on one page.
+
+    explain: optional list; gets one shape-only line per match saying which identity
+    value (by category and shape) matched where, and how many words it masks.
+    """
     joined, bounds = "", []
     for w in words:
         bounds.append((len(joined), len(joined) + len(w[4])))
         joined += w[4] + " "
     hit, cats = set(), []
     spans = find_spans(joined, identity)
+    extra = []
     if fuzzy:
         # count fuzzy matches only where the exact matcher found nothing
-        spans += [s for s in fuzzy_spans(joined, identity)
-                  if not any(a < s[1] and s[0] < b for a, b, _ in spans)]
+        extra = [s for s in _fuzzy_matches(joined, identity)
+                 if not any(a < s[1] and s[0] < b for a, b, _ in spans)]
+        spans += [(a, b, cat) for a, b, cat, _ in extra]
     for a, b, cat in spans:
         cats.append(cat)
         hit.update(i for i, (s, e) in enumerate(bounds) if s < b and e > a)
+    if explain is not None:
+        found = [(m, "word") for m in _exact_matches(joined, identity)]
+        found += [(m, "ocr-fuzzy") for m in extra]
+        for (a, b, cat, vtext), check in found:
+            masked = [joined[s:e] for s, e in bounds if s < b and e > a]
+            s0, e0 = max(0, a - EXPLAIN_CONTEXT), min(len(joined), b + EXPLAIN_CONTEXT)
+            ctx = _shape(joined[s0:a]) + "[" + _shape(joined[a:b]) + "]" + _shape(joined[b:e0])
+            line = (f'redacted {where}: {cat} via {check} match on identity value shaped '
+                    f'"{_shape(vtext)}", masks {len(masked)} word(s): '
+                    f'"{" ".join(ctx.split())}"')
+            glued = [m for m in masked if any(c.isspace() for c in m)]
+            if glued:  # PDFs can join words with non-breaking spaces; all of it is masked
+                line += "; the PDF stores " + ", ".join(f'"{_shape(m)}"' for m in glued) + \
+                        " as one word, so all of it is masked"
+            explain.append(line)
     return hit, cats
 
 
@@ -292,26 +351,35 @@ def _font_for(flags: int) -> str:
 
 
 def _span_lookup(page):
+    """lookup(rect) -> (span dict, line direction) of the span under rect's centre."""
     spans = []
     for block in page.get_text("dict")["blocks"]:
         for line in block.get("lines", []):
-            spans += [(s["bbox"], s) for s in line["spans"]]
+            spans += [(s["bbox"], s, tuple(line.get("dir", (1, 0)))) for s in line["spans"]]
 
     def lookup(rect):
         cx, cy = (rect.x0 + rect.x1) / 2, (rect.y0 + rect.y1) / 2
-        for (x0, y0, x1, y1), s in spans:
+        for (x0, y0, x1, y1), s, d in spans:
             if x0 <= cx <= x1 and y0 <= cy <= y1:
-                return s
-        return None
+                return s, d
+        return None, None
     return lookup
 
 
-def _redact_page(page, identity: Identity, counts: dict):
+# Glyph extent around the baseline, as a fraction of the font size. Word boxes from
+# PyMuPDF span the font's full line height (often 1.2x the size or more), which makes
+# redaction boxes much taller than the text; these hug ascenders and descenders instead.
+GLYPH_ABOVE, GLYPH_BELOW = 0.82, 0.24
+_DESCENDERS = set("gjpqy,;()[]{}|/@$")
+
+
+def _redact_page(page, identity: Identity, counts: dict, explain=None):
     """Remove every word on any line holding an identifier, then redraw the line.
 
     MuPDF's text removal drops the advance of deleted glyphs, so the rest of the same
     text run shifts left. Redrawing every word of an affected line at its original
-    position (identifiers masked) keeps the layout; other lines are not touched.
+    baseline, font and size (identifiers masked) keeps the layout; other lines are not
+    touched. Boxes are sized to the glyphs, not the font's line height.
     """
     import pymupdf
     for link in page.get_links():
@@ -321,30 +389,46 @@ def _redact_page(page, identity: Identity, counts: dict):
     for widget in list(page.widgets() or []):
         page.delete_widget(widget)
     words = page.get_text("words")
-    hit, cats = _page_hits(words, identity)
+    hit, cats = _page_hits(words, identity, explain=explain,
+                           where=f"p{page.number + 1} text")
     for c in cats:
         counts[c] = counts.get(c, 0) + 1
     if not hit:
         return
     lines = {(words[i][5], words[i][6]) for i in hit}
     lookup = _span_lookup(page)
+    redraw = []
     for i, w in enumerate(words):
         if (w[5], w[6]) not in lines:
             continue
         rect = pymupdf.Rect(w[:4])
-        span = lookup(rect)
+        span, direction = lookup(rect)
         if i in hit:
             text, fill, color = mask(w[4]), FILL, (0, 0, 0)
         else:
-            text, fill, color = w[4], None, pymupdf.sRGB_to_pdf(span["color"]) if span else (0, 0, 0)
+            text, fill = w[4], None
+            color = pymupdf.sRGB_to_pdf(span["color"]) if span else (0, 0, 0)
         font = _font_for(span["flags"]) if span else "helv"
         size = span["size"] if span else rect.height / 1.2
         width = pymupdf.get_text_length(text, font, size)
-        if width > rect.width:
-            size = max(size * rect.width / width * 0.97, 1)
-        page.add_redact_annot(rect, text=text, fontname=font, fontsize=size,
-                              fill=fill, text_color=color)
+        # Word boxes are a hair narrower than the font's advance width, and a mask can be
+        # slightly wider than the word ("X" > most letters); only shrink beyond 3%.
+        if width > rect.width * 1.03:
+            size = max(size * rect.width * 1.03 / width, 1)
+        horizontal = span is not None and all(abs(a - b) < 1e-3
+                                              for a, b in zip(direction, (1, 0)))
+        if horizontal:
+            base = span["origin"][1]
+            box = pymupdf.Rect(rect.x0, base - GLYPH_ABOVE * span["size"],
+                               rect.x1, base + GLYPH_BELOW * span["size"]) & rect
+            page.add_redact_annot(box if not box.is_empty else rect, fill=fill)
+            redraw.append(((rect.x0, base), text, font, size, color))
+        else:  # rotated / vertical text: let the redaction draw it in the word box
+            page.add_redact_annot(rect, text=text, fontname=font, fontsize=size,
+                                  fill=fill, text_color=color)
     page.apply_redactions(images=pymupdf.PDF_REDACT_IMAGE_PIXELS)
+    for origin, text, font, size, color in redraw:
+        page.insert_text(origin, text, fontsize=size, fontname=font, color=color)
 
 
 def _ocr_words(page) -> list:
@@ -369,11 +453,12 @@ def _ocr_words(page) -> list:
     return out
 
 
-def _redact_ocr_page(page, identity: Identity, counts: dict):
+def _redact_ocr_page(page, identity: Identity, counts: dict, explain=None):
     """Blank the pixels of every OCR'd identifier word and draw its mask on top."""
     import pymupdf
     words = _ocr_words(page)
-    hit, cats = _page_hits(words, identity, fuzzy=True)
+    hit, cats = _page_hits(words, identity, fuzzy=True, explain=explain,
+                           where=f"p{page.number + 1} ocr")
     for c in cats:
         counts[c] = counts.get(c, 0) + 1
     if not hit:
@@ -389,19 +474,29 @@ def _redact_ocr_page(page, identity: Identity, counts: dict):
     # Masks go where the word was, not over the padded box, so the gap to neighbouring
     # words stays visible (otherwise re-OCR glues them: "or xxx@..." -> "Orxxx@...").
     # Pages may be rotated: draw in the unrotated space, rotated like the page.
+    shown = [pymupdf.Rect(w[:4]) * page.rotation_matrix for w in words]  # as displayed
     for i in sorted(hit):
-        x0, y0, x1, y1, word = words[i]
-        rot = page.rotation
-        r = pymupdf.Rect(x0, y0, x1, y1) * page.rotation_matrix  # as displayed
-        h, w = r.height, r.width
-        text = mask(word)
-        size = max(h * 0.95, 1)
-        width = pymupdf.get_text_length(text, "helv", size)
-        if width > w:
-            size = max(size * w / width * 0.97, 1)
-        base = pymupdf.Point(r.x0, r.y1 - h * 0.18) * page.derotation_matrix
+        r = shown[i]
+        # The OCR line: words whose vertical centre falls inside this word's box. Word
+        # boxes vary (digits have no descenders), so size and baseline come from the line.
+        line = [j for j, q in enumerate(shown) if r.y0 <= (q.y0 + q.y1) / 2 <= r.y1] or [i]
+        top, bottom = min(shown[j].y0 for j in line), max(shown[j].y1 for j in line)
+        line_h = bottom - top
+        text = mask(words[i][4])
+        # Font size of the line: what each word's width implies in Helvetica, median
+        # (Vision boxes run from glyph tops to the baseline, plus descenders only if
+        # the line has any, so height alone is a poor estimate). Shrink a mask only if
+        # it would not fit its own word.
+        def fit(t, width):
+            return width / max(pymupdf.get_text_length(t, "helv", 1), 1e-6)
+        est = sorted(fit(words[j][4], shown[j].width) for j in line)
+        size = min(est[len(est) // 2], line_h * 1.3, fit(text, r.width))
+        size = max(size, 1)
+        descenders = any(c in _DESCENDERS for j in line for c in words[j][4])
+        base_y = bottom - (GLYPH_BELOW * size if descenders else 0)
+        base = pymupdf.Point(r.x0, base_y) * page.derotation_matrix
         page.insert_text(base, text, fontsize=size, fontname="helv", color=(0, 0, 0),
-                         rotate=rot)
+                         rotate=page.rotation)
 
 
 def _all_text(doc) -> list:
@@ -433,8 +528,9 @@ def redact_pdf(path, identity: Identity, verify_identity: Identity | None = None
 
     ocr: 'auto' OCRs only pages with no text layer, 'force' OCRs every page (also
     catches text inside images on text pages), 'off' refuses scanned pages (needs_ocr).
-    explain: on a leak, fill Result.explain with shape-only lines saying where each
-    leftover identifier is and which check found it (no values).
+    explain: fill Result.explain with shape-only lines (no values): one per redaction
+    ('redacted ...': which identity value, by category and shape, matched where) and, on
+    a leak, one per leftover identifier ('leftover ...').
     """
     import pymupdf
 
@@ -447,6 +543,7 @@ def redact_pdf(path, identity: Identity, verify_identity: Identity | None = None
         return Result(ERROR, detail="cannot open")
     counts: dict = {}
     warnings = []
+    red_lines: list | None = [] if explain else None
     try:
         if doc.needs_pass or doc.is_encrypted:
             return Result(ENCRYPTED, hint="password protected: ask the user to save an "
@@ -473,9 +570,9 @@ def redact_pdf(path, identity: Identity, verify_identity: Identity | None = None
                             "handwriting, stamps and poor-quality scans may not be "
                             "recognized; skim the copy before sharing")
         for page in doc:
-            _redact_page(page, identity, counts)
+            _redact_page(page, identity, counts, red_lines)
             if page.number in ocr_idx:
-                _redact_ocr_page(page, identity, counts)
+                _redact_ocr_page(page, identity, counts, red_lines)
         doc.set_metadata({})
         doc.del_xml_metadata()
         doc.set_toc([])
@@ -505,11 +602,11 @@ def redact_pdf(path, identity: Identity, verify_identity: Identity | None = None
     findings = {h[0] for _, _, h in hits}
     ocr_pages = [i + 1 for i in ocr_idx]
     if findings:
-        lines = _explain_lines(hits) if explain else []
+        lines = _explain_lines(hits) + (red_lines or [])[:MAX_REDACTED] if explain else []
         return Result(LEAK, counts=counts, findings=sorted(findings), ocr_pages=ocr_pages,
                       explain=lines,
                       hint="an identifier is still readable after redaction; add the "
                            "spelling that appears in the document to the identity file "
                            "(extra_terms), then scrub again")
     return Result(OK, data=data, counts=counts, warnings=warnings, pages=pages,
-                  ocr_pages=ocr_pages)
+                  ocr_pages=ocr_pages, explain=(red_lines or [])[:MAX_REDACTED])

@@ -115,7 +115,7 @@ class ScrubOutcome:
     source_label: str = ""                        # masked name, for non-ok messages
     ocr_pages: list = field(default_factory=list) # 1-based pages that were OCR'd
     hint: str = ""                                # failures: what to do next
-    explain: list = field(default_factory=list)   # leak + --explain: shape-only lines
+    explain: list = field(default_factory=list)   # --explain: shape-only lines
 
     def to_dict(self):
         return asdict(self)
@@ -172,7 +172,7 @@ def scrub_paths(paths, identity, incoming, out_dir, ocr="auto", explain=False) -
             counts[f"filename:{k}"] = n
         out.append(ScrubOutcome("ok", output=label, counts=counts,
                                 warnings=list(res.warnings), source_label=label,
-                                ocr_pages=list(res.ocr_pages)))
+                                ocr_pages=list(res.ocr_pages), explain=list(res.explain)))
     return out
 
 
@@ -197,6 +197,8 @@ def cmd_scrub(args):
             print(f"OK {o.output} ({ocr}{_fmt_counts(o.counts)})")
             for w in o.warnings:
                 print(f"  WARNING: {w}")
+            for line in o.explain:
+                print(f"  EXPLAIN: {line}")
         else:
             n["failed"] += 1
             why = o.status + (": " + ", ".join(o.findings) if o.findings else "")
@@ -250,8 +252,9 @@ def build_parser():
                    help="auto: OCR only scanned pages (default); force: OCR every page, "
                         "which also reads text inside images; off: refuse scanned pages")
     p.add_argument("--explain", action="store_true",
-                   help="on a leak, show where each leftover identifier is and which check "
-                        "found it, as a shape-only mask (letters -> X/x, digits -> 0)")
+                   help="show why each word was redacted (which identity value, by "
+                        "category and shape) and, on a leak, where each leftover is; "
+                        "shape-only (letters -> X/x, digits -> 0), never values")
     p.add_argument("--data-dir", help=argparse.SUPPRESS)
     p.set_defaults(func=cmd_scrub)
     return p

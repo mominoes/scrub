@@ -63,7 +63,11 @@ Run via `.venv/bin/scrub` (or `scrub` if the venv is active).
   - `FAILED ... leak: <categories>`: the verifier found a leftover identifier. Nothing written.
   - `FAILED ... error`: could not process. Nothing written.
   - Failures may carry an indented `HINT:` line saying what to do next; relay it.
-  - `--explain`: on a leak, adds `EXPLAIN:` lines with where the leftover is (`p2 text`,
+  - `--explain`: adds `EXPLAIN: redacted ...` lines for every redaction (category, check,
+    the shape of the identity value that matched, how many words it masks, masked
+    context). Use it when something non-personal was masked: it shows which identity
+    entry caused it, so the user can fix that entry. On a leak it also adds
+    `EXPLAIN: leftover ...` lines with where the leftover is (`p2 text`,
     `p1 ocr`, `metadata ...`), which check found it (`word`, `normalized`, `ocr-fuzzy`) and
     a shape-only view of it with context, e.g. `phone via normalized check: "Xxx
     [000–000–0000] xx"`. Letters/digits are masked; punctuation is kept because it usually

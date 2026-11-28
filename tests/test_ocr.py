@@ -44,6 +44,22 @@ def test_fuzzy_ignores_masks_and_unrelated_text(persona):
         assert verify_ocr_text(text, persona) == [], text
 
 
+def test_fuzzy_only_accepts_plausible_ocr_misreads():
+    ident = Identity(names=["Gomin Xyzzyq"])  # made-up 5-letter given name
+    # was a false hit: "20 min" -> "2omin", one substitution from "gomin", across words
+    for text in ["Flashes for 20 minutes in both eyes", "for 20minutes", "Seen 2omin ago"]:
+        assert fuzzy_spans(text, ident) == [], text
+    # real misreads inside one word still match
+    for text in ["Dr. G0min", "Gomln", "Gomim said", "G0MIN,"]:
+        assert fuzzy_spans(text, ident), text
+
+
+def test_fuzzy_numbers_reject_unlikely_letters(persona):
+    # "555-010-0199": an 'o' can be a misread 0, an 'x' can't
+    assert verify_ocr_text("Tel 555-o10-0199", persona) == ["phone"]
+    assert verify_ocr_text("Tel 555-x10-0199", persona) == []
+
+
 def test_fuzzy_short_variants_need_exact_folded_word(persona):
     short = Identity(names=["Jon Li"])
     assert verify_ocr_text("signed J0n", short)

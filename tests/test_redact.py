@@ -47,6 +47,21 @@ def test_words_after_an_identifier_do_not_shift(sample_pdf, persona):
         assert abs(a.x0 - b.x0) < 1 and abs(a.y0 - b.y0) < 1, word
 
 
+def test_boxes_hug_the_text_and_lines_keep_their_size(sample_pdf, persona):
+    res = redact_pdf(sample_pdf, persona)
+    out = pymupdf.open(stream=res.data, filetype="pdf")
+    fills = [d["rect"] for d in out[0].get_drawings() if d.get("fill")]
+    assert fills
+    assert all(r.height <= 11 * 1.1 for r in fills), max(r.height for r in fills)  # 11pt text
+    # redrawn real words keep the original 11pt size; masks only shrink where the mask is
+    # much wider than the word it replaces ("Springfield" is mostly narrow letters)
+    spans = [s for b in out[0].get_text("dict")["blocks"]
+             for line in b.get("lines", []) for s in line["spans"] if s["text"].strip()]
+    is_mask = lambda t: all(c in "Xx0" or not c.isalnum() for c in t)  # noqa: E731
+    assert {round(s["size"], 1) for s in spans if not is_mask(s["text"])} == {11.0}
+    assert all(s["size"] >= 9 for s in spans)
+
+
 def test_metadata_cleared(sample_pdf, persona):
     res = redact_pdf(sample_pdf, persona)
     out = pymupdf.open(stream=res.data, filetype="pdf")
@@ -149,8 +164,33 @@ def test_explain_shows_where_and_shape_but_no_values(tmp_path, persona):
     assert res.status == LEAK and res.explain == []  # explain is opt-in
     res = redact_pdf(p, persona, explain=True)
     assert res.status == LEAK and res.data == b""
-    assert len(res.explain) == 1
+    assert len([x for x in res.explain if x.startswith('leftover')]) == 1
     assert res.explain[0].startswith(
-        'p1 text: name via normalized check: "Xxxx xx [Xxxx-xxxxxx] xxxxx')
+        'leftover p1 text: name via normalized check: "Xxxx xx [Xxxx-xxxxxx] xxxxx')
     joined = " ".join(res.explain).lower()
     assert "test" not in joined and "person" not in joined and "seen" not in joined
+
+
+def test_explain_redactions_shows_matched_value_shape(tmp_path):
+    from scrub.identity import Identity
+    ident = Identity(extra_terms=["minutes"])
+    p = make_pdf(tmp_path / "t.pdf",
+                 lines=["Flashes for 20 minutes in both eyes", "padding text for the page"])
+    res = redact_pdf(p, ident, explain=True)
+    assert res.status == OK
+    assert res.explain == [
+        'redacted p1 text: term via word match on identity value shaped "xxxxxxx", '
+        'masks 1 word(s): "Xxxxxxx xxx 00 [xxxxxxx] xx xxxx xxxx x"']
+    assert "minutes" not in " ".join(res.explain)
+    assert redact_pdf(p, ident).explain == []  # opt-in
+
+
+def test_explain_flags_words_the_pdf_glued_together():
+    from scrub.identity import Identity
+    from scrub.redact import _page_hits
+    # some PDFs store "20 minutes" as one word; a match on part of it masks all of it
+    words = [(0, 0, 1, 1, w, 0, 0, i) for i, w in enumerate(["for", "20 minutes", "in"])]
+    lines = []
+    hit, _ = _page_hits(words, Identity(extra_terms=["minutes"]), explain=lines, where="p1 text")
+    assert hit == {1}
+    assert lines[0].endswith('the PDF stores "00·xxxxxxx" as one word, so all of it is masked')
