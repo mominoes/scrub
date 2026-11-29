@@ -229,3 +229,5 @@ identity.yaml
 .venv/
 !data/sample/
 !data/sample/**
+PLAN.md
+**/.DS_Store
