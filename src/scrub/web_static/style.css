@@ -142,10 +142,6 @@ main > section { margin-top: 1rem; padding: 1.1rem 1.25rem 1.25rem; }
 .summary { font-weight: 600; padding: 0.2rem 0.1rem; overflow-wrap: anywhere; }
 .note { font-size: 0.85rem; color: var(--muted); overflow-wrap: anywhere; }
 .note.error { color: var(--fail); }
-#files { list-style: none; margin: 0.75rem 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.5rem; }
-#files:empty { display: none; }
-#files li { margin: 0; }
-#files button { font-size: 0.85rem; padding: 0.35em 0.8em; }
 
 /* Preview */
 #preview-box { margin-top: 1rem; padding: 1.1rem 1.25rem 1.25rem; }
@@ -195,3 +191,17 @@ button.collapse:hover { color: var(--accent); background: var(--code-bg); border
 .result.collapsed button.collapse::before { transform: translateY(0.05em) rotate(-45deg); }
 .result.collapsed > :not(.result-head):not(.dismiss):not(.collapse) { display: none; }
 .item > .result-head { padding-right: 3.6rem; }
+
+/* Preview icon buttons on the card's first line */
+.result-actions { margin-left: auto; display: flex; gap: 0.25rem; flex: none; }
+button.icon-btn {
+  width: 1.6rem; height: 1.6rem; padding: 0; display: flex; align-items: center;
+  justify-content: center; color: var(--muted); background: none; border: none;
+  border-radius: 6px; box-shadow: none;
+}
+button.icon-btn:hover { color: var(--accent); background: var(--code-bg); border: none; }
+button.icon-btn svg {
+  width: 1.05rem; height: 1.05rem; fill: none; stroke: currentColor;
+  stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;
+}
+.result-head { align-items: center; }

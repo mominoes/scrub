@@ -117,25 +117,52 @@ function appendLines(lines) {
   for (const line of lines) appendLine(line);
 }
 
-function addPreview(label, url, file) {
-  const li = document.createElement("li");
-  const b = document.createElement("button");
+const SVG = "http://www.w3.org/2000/svg";
+
+function icon(paths) {
+  const svg = document.createElementNS(SVG, "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("aria-hidden", "true");
+  for (const [tag, attrs] of paths) {
+    const n = document.createElementNS(SVG, tag);
+    for (const k in attrs) n.setAttribute(k, attrs[k]);
+    svg.appendChild(n);
+  }
+  return svg;
+}
+
+const ICON_VIEW = [  // eye: preview here in the page
+  ["path", { d: "M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z" }],
+  ["circle", { cx: 12, cy: 12, r: 3 }],
+];
+const ICON_EXTERNAL = [  // box with arrow: open in the macOS Preview app
+  ["path", { d: "M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" }],
+  ["path", { d: "M15 3h6v6" }],
+  ["path", { d: "M10 14L21 3" }],
+];
+
+function iconButton(paths, label, onClick) {
+  const b = el("button", "icon-btn");
   b.type = "button";
-  b.textContent = "Preview " + label;
-  b.addEventListener("click", () => {
+  b.title = label;
+  b.setAttribute("aria-label", label);
+  b.appendChild(icon(paths));
+  b.addEventListener("click", onClick);
+  return b;
+}
+
+// Attach the two preview buttons to a result card's first line (kept visible when collapsed).
+function addPreviewButtons(card, url, file) {
+  const actions = el("span", "result-actions");
+  actions.appendChild(iconButton(ICON_VIEW, "Preview here", () => {
     $("preview-box").hidden = false;
     $("preview").src = url;
-  });
-  li.appendChild(b);
+  }));
   if (file) {
-    const o = document.createElement("button");
-    o.type = "button";
-    o.textContent = "Open in Preview";
-    o.title = "Open the redacted copy in macOS Preview";
-    o.addEventListener("click", () => post("/api/open-file", JSON.stringify({ file })));
-    li.appendChild(o);
+    actions.appendChild(iconButton(ICON_EXTERNAL, "Open in Preview app", () =>
+      post("/api/open-file", JSON.stringify({ file }))));
   }
-  $("files").appendChild(li);
+  card.querySelector(".result-head").appendChild(actions);
 }
 
 async function post(url, body, headers) {
@@ -154,6 +181,17 @@ async function post(url, body, headers) {
 
 function sleep(ms) { return new Promise((r) => setTimeout(r, ms)); }
 
+let shownLines = [];
+
+// Render one finished file's result lines now; returns its card (if it made one).
+function showFile(ev) {
+  if (!ev.lines || !ev.lines.length) return null;
+  current = null;
+  appendLines(ev.lines);
+  shownLines.push(...ev.lines);
+  return current;
+}
+
 async function follow(jobId) {
   let after = 0;
   for (;;) {
@@ -164,11 +202,17 @@ async function follow(jobId) {
       if (ev.kind === "file_start") setProgress(`File ${ev.index}/${ev.total}: ${ev.label}`);
       else if (ev.kind === "page") {
         setProgress(`File ${ev.index}/${ev.total}: ${ev.label}, page ${ev.page}/${ev.pages}`);
-      } else if (ev.kind === "file_done" && ev.preview) addPreview(ev.label, ev.preview, ev.file);
+      } else if (ev.kind === "file_done") {
+        const card = showFile(ev);
+        if (card && ev.preview) addPreviewButtons(card, ev.preview, ev.file);
+      }
     }
     after = data.next;
     if (data.done) {
-      appendLines(data.lines);
+      // Files already shown as cards (from file_done) are not added twice.
+      const shown = shownLines.splice(0);
+      const same = shown.length <= data.lines.length && shown.every((l, i) => l === data.lines[i]);
+      appendLines(same ? data.lines.slice(shown.length) : data.lines);
       if (data.summary) appendLines([data.summary]);
       setProgress("Done.");
       return;
@@ -221,7 +265,6 @@ $("collapse-all").addEventListener("click", () => {
 });
 $("clear-all").addEventListener("click", () => {
   $("results").textContent = "";
-  $("files").textContent = "";
   $("preview").removeAttribute("src");
   $("preview-box").hidden = true;
   current = null;
