@@ -175,3 +175,23 @@ button.dismiss {
 }
 button.dismiss:hover { color: var(--fail); background: var(--code-bg); border: none; }
 .summary.item, .note.item { padding-top: 0.2rem; padding-bottom: 0.2rem; }
+
+/* Collapse buttons: a "v" chevron, flipped when collapsed */
+.head-actions { display: flex; gap: 0.5rem; }
+.chev, button.collapse::before {
+  content: ""; display: inline-block; width: 0.45em; height: 0.45em;
+  border-right: 2px solid currentColor; border-bottom: 2px solid currentColor;
+  transform: translateY(-0.15em) rotate(45deg); transition: transform 0.15s;
+}
+.chev { vertical-align: middle; }
+#collapse-all[aria-expanded="false"] .chev { transform: translateY(0.05em) rotate(-45deg); }
+button.collapse {
+  position: absolute; top: 0.4rem; right: 2rem; width: 1.5rem; height: 1.5rem;
+  padding: 0; display: flex; align-items: center; justify-content: center;
+  font-size: 0.9rem; color: var(--muted);
+  background: none; border: none; border-radius: 6px; box-shadow: none;
+}
+button.collapse:hover { color: var(--accent); background: var(--code-bg); border: none; }
+.result.collapsed button.collapse::before { transform: translateY(0.05em) rotate(-45deg); }
+.result.collapsed > :not(.result-head):not(.dismiss):not(.collapse) { display: none; }
+.item > .result-head { padding-right: 3.6rem; }

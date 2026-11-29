@@ -59,7 +59,32 @@ function addItem(node) {
     node.remove();
   });
   node.appendChild(x);
+  if (node.classList.contains("result")) {
+    const c = el("button", "collapse");
+    c.type = "button";
+    c.addEventListener("click", () => setCollapsed(node, !node.classList.contains("collapsed")));
+    node.appendChild(c);
+    setCollapsed(node, allCollapsed);
+  }
   $("results").appendChild(node);
+}
+
+// Collapsed cards show only "<status> <filename>". New cards follow the global state.
+let allCollapsed = false;
+
+function setCollapsed(card, collapsed) {
+  card.classList.toggle("collapsed", collapsed);
+  const c = card.querySelector(".collapse");
+  const label = collapsed ? "Expand" : "Collapse";
+  c.title = label;
+  c.setAttribute("aria-label", label);
+  c.setAttribute("aria-expanded", String(!collapsed));
+}
+
+function updateCollapseAll() {
+  const b = $("collapse-all");
+  b.firstChild.textContent = allCollapsed ? "Expand all " : "Collapse all ";
+  b.setAttribute("aria-expanded", String(!allCollapsed));
 }
 
 function appendLine(line) {
@@ -189,6 +214,11 @@ function uploadTask(file) {
   };
 }
 
+$("collapse-all").addEventListener("click", () => {
+  allCollapsed = !allCollapsed;
+  document.querySelectorAll("#results .result").forEach((c) => setCollapsed(c, allCollapsed));
+  updateCollapseAll();
+});
 $("clear-all").addEventListener("click", () => {
   $("results").textContent = "";
   $("files").textContent = "";
