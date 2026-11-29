@@ -37,7 +37,7 @@ digits -> `0`, punctuation unchanged) and writes a redacted PDF with the same fi
    - Failures may have an indented `HINT:` line; relay it in plain language.
    - If the user says ordinary text was masked, re-run with `--explain`. The
      `EXPLAIN: redacted ...` line for that spot names the category (name, dob, term, an
-     id label) and the shape of the identity value that matched (e.g. `"Xxx"` or
+     id label), the check (`exact`, or `ocr-fuzzy` for an OCR misread) and the shape of the identity value that matched (e.g. `"Xxx"` or
      `"00"`). Tell the user which entry to fix in their identity file; don't ask for it.
    - `FAILED ... encrypted`: password protected; ask the user to save an unlocked copy.
    - `FAILED ... leak: <categories>`: the verifier still found an identifier; nothing was

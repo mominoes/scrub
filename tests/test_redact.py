@@ -179,7 +179,7 @@ def test_explain_redactions_shows_matched_value_shape(tmp_path):
     res = redact_pdf(p, ident, explain=True)
     assert res.status == OK
     assert res.explain == [
-        'redacted p1 text: term via word match on identity value shaped "xxxxxxx", '
+        'redacted p1 text: term via exact match on identity value shaped "xxxxxxx", '
         'masks 1 word(s): "Xxxxxxx xxx 00 [xxxxxxx] xx xxxx xxxx x"']
     assert "minutes" not in " ".join(res.explain)
     assert redact_pdf(p, ident).explain == []  # opt-in

@@ -323,7 +323,7 @@ def _page_hits(words, identity: Identity, fuzzy: bool = False, explain=None, whe
         cats.append(cat)
         hit.update(i for i, (s, e) in enumerate(bounds) if s < b and e > a)
     if explain is not None:
-        found = [(m, "word") for m in _exact_matches(joined, identity)]
+        found = [(m, "exact") for m in _exact_matches(joined, identity)]
         found += [(m, "ocr-fuzzy") for m in extra]
         for (a, b, cat, vtext), check in found:
             masked = [joined[s:e] for s, e in bounds if s < b and e > a]
