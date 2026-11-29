@@ -12,11 +12,84 @@ function opts() {
 
 function setProgress(text) { $("progress").textContent = text; }
 
-function appendLines(lines) {
-  const pre = $("results");
-  for (const line of lines) {
-    pre.textContent += (pre.textContent ? "\n" : "") + line;
+// Presentation only: sort the server's result lines into cards by their prefix.
+// The wording itself is never changed.
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+
+let current = null; // the result card that indented detail lines attach to
+
+function resultCard(status, rest) {
+  let tail = "";
+  const m = rest.match(/^(.*?)(; nothing written)$/);
+  if (m) { rest = m[1]; tail = "nothing written"; }
+  let name = rest, info = "";
+  const p = rest.match(/^(.*) \(([^()]*)\)$/);
+  if (p) { name = p[1]; info = p[2]; }
+
+  const card = el("div", "result " + (status === "OK" ? "ok" : "failed"));
+  const head = el("div", "result-head");
+  head.appendChild(el("span", "badge", status === "OK" ? "Scrubbed" : "Failed"));
+  head.appendChild(el("span", "result-name", name));
+  card.appendChild(head);
+
+  const chips = el("div", "chips");
+  for (const part of info.split(/[;,]\s*/).filter(Boolean)) {
+    const isOcr = /^ocr\b/.test(part);
+    const isLeak = /^leak:/.test(part);
+    chips.appendChild(el("span", "chip" + (isOcr ? " ocr" : "") + (isLeak ? " leak" : ""), part));
   }
+  if (tail) chips.appendChild(el("span", "chip muted", tail));
+  if (chips.childNodes.length) card.appendChild(chips);
+  return card;
+}
+
+function addItem(node) {
+  node.classList.add("item");
+  const x = el("button", "dismiss", "\u00d7");
+  x.type = "button";
+  x.title = "Remove from history";
+  x.setAttribute("aria-label", "Remove from history");
+  x.addEventListener("click", () => {
+    if (current === node) current = null;
+    node.remove();
+  });
+  node.appendChild(x);
+  $("results").appendChild(node);
+}
+
+function appendLine(line) {
+  const box = $("results");
+  const status = line.match(/^(OK|FAILED) (.*)$/);
+  if (status) {
+    current = resultCard(status[1], status[2]);
+    addItem(current);
+    return;
+  }
+  const detail = line.match(/^\s+(HINT|WARNING|EXPLAIN):?\s*(.*)$/);
+  if (detail) {
+    const row = el("div", "detail " + detail[1].toLowerCase());
+    row.appendChild(el("span", "detail-label", detail[1].toLowerCase()));
+    row.appendChild(el("span", "", detail[2]));
+    (current || box).appendChild(row);
+    return;
+  }
+  current = null;
+  if (line.startsWith("Summary:")) {
+    addItem(el("div", "summary", line.replace(/^Summary:\s*/, "")));
+  } else if (/^(ERROR|Skipped)/.test(line)) {
+    addItem(el("div", "note error", line));
+  } else {
+    addItem(el("div", "note", line));
+  }
+}
+
+function appendLines(lines) {
+  for (const line of lines) appendLine(line);
 }
 
 function addPreview(label, url) {
@@ -108,6 +181,14 @@ function uploadTask(file) {
   };
 }
 
+$("clear-all").addEventListener("click", () => {
+  $("results").textContent = "";
+  $("files").textContent = "";
+  $("preview").removeAttribute("src");
+  $("preview-box").hidden = true;
+  current = null;
+  if (!busy) setProgress("Nothing running.");
+});
 $("pick-files").addEventListener("click", () => pick("files"));
 $("pick-folder").addEventListener("click", () => pick("folder"));
 $("open-folder").addEventListener("click", () => post("/api/open-folder", "{}"));

@@ -35,13 +35,17 @@
   <button id="open-folder" type="button">Open scrubbed folder</button>
 </section>
 
+<main>
 <section>
-  <h2>Progress</h2>
+  <div class="section-head">
+    <h2>Progress</h2>
+    <button id="clear-all" type="button" class="link" title="Clear all progress and results">Clear all &times;</button>
+  </div>
   <div id="progress" class="small">Nothing running.</div>
-  <h2>Results</h2>
-  <pre id="results"></pre>
+  <div id="results"></div>
   <ul id="files"></ul>
 </section>
+</main>
 
 <section id="preview-box" hidden>
   <h2>Preview (redacted copy)</h2>
