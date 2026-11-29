@@ -1,5 +1,15 @@
 {
   "permissions": {
+    "allow": [
+      "Bash(.venv/bin/scrub)",
+      "Bash(.venv/bin/scrub *)",
+      "Bash(scrub)",
+      "Bash(scrub *)",
+      "Bash(python3 -m venv .venv)",
+      "Bash(.venv/bin/pip install -e '.[dev]')",
+      "Bash(.venv/bin/pip install -e '.[web]')",
+      "Bash(.venv/bin/pip install -e '.[dev,web]')"
+    ],
     "deny": [
       "Read(./data/incoming/**)",
       "Read(./data/private/**)",

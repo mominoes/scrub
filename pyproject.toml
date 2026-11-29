@@ -17,13 +17,18 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest"]
+dev = ["pytest", "httpx"]
+# Local web app (`scrub serve`). The CLI works without it.
+web = ["fastapi", "uvicorn"]
 
 [project.scripts]
 scrub = "scrub.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+scrub = ["web_static/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

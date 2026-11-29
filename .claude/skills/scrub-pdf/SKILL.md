@@ -53,6 +53,25 @@ digits -> `0`, punctuation unchanged) and writes a redacted PDF with the same fi
    numbers and other people's emails, phones and addresses stay), and on text pages text
    inside images is only handled with `--ocr force`, so they should skim the copy before sharing it elsewhere.
 
+## Web app
+
+If the user asks to "open the web app" (or wants to drag PDFs onto a page instead):
+
+1. Start it yourself in the background (Bash with `run_in_background`):
+   `.venv/bin/scrub serve`. Do not ask the user to run it.
+2. If it exits saying the `[web]` extra is missing, run `.venv/bin/pip install -e '.[web]'`
+   and start it again. If the port is in use it is probably already running; tell the user
+   to switch to that browser tab, or start with `--port 8766`.
+3. It opens the page in the browser. Tell the user they can drop PDFs on the page or use
+   Choose files / Choose folder, and that results, previews and "Open scrubbed folder"
+   are on the page. Redacted copies still land in `data/scrubbed/`, so you can read them
+   afterwards like any other `OK` result. The printed launch link works once (for the
+   browser); don't fetch it yourself. If the page says "Not authorized", stop the
+   background task and start it again.
+4. The server's output lists file statuses with masked names; relay failures and hints as
+   above. Never look in the upload temp folder. Stop the background task when the user is
+   done.
+
 ## Notes
 
 - Originals are never modified or moved. Output file names match the input names, except

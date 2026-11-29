@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>scrub</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header>
+  <h1>scrub</h1>
+  <p>Redacts the personal details listed in your identity file. Runs only on this computer;
+     no AI sees your originals. Redacted copies go to the scrubbed folder.</p>
+</header>
+
+<section id="drop" tabindex="0">
+  <p><strong>Drop PDFs here</strong>, or</p>
+  <p>
+    <button id="pick-files" type="button">Choose files</button>
+    <button id="pick-folder" type="button">Choose folder</button>
+  </p>
+  <p class="small">Dropped files are copied to a private temporary folder, scrubbed, and the
+     copy is deleted right away. For very large files, use Choose files.</p>
+</section>
+
+<section id="options">
+  <label>OCR
+    <select id="ocr">
+      <option value="auto" selected>auto (scanned pages only)</option>
+      <option value="force">force (every page, also text inside images)</option>
+      <option value="off">off (refuse scanned pages)</option>
+    </select>
+  </label>
+  <label><input type="checkbox" id="explain"> explain each redaction</label>
+  <button id="open-folder" type="button">Open scrubbed folder</button>
+</section>
+
+<section>
+  <h2>Progress</h2>
+  <div id="progress" class="small">Nothing running.</div>
+  <h2>Results</h2>
+  <pre id="results"></pre>
+  <ul id="files"></ul>
+</section>
+
+<section id="preview-box" hidden>
+  <h2>Preview (redacted copy)</h2>
+  <iframe id="preview" title="redacted PDF preview"></iframe>
+</section>
+
+<footer class="small">
+  Only values in your identity file are redacted. OCR can miss handwriting, stamps and poor
+  scans; on text pages, text inside images is only redacted with OCR force. Skim each copy
+  before sharing it.
+</footer>
+<script src="/static/app.js"></script>
+</body>
+</html>

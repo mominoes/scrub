@@ -48,6 +48,25 @@ Handing over files safely: drag the file into the terminal (pastes its path), ty
 or drop it in `data/incoming/`. Do **not** `@`-mention or attach a PDF in chat; that sends its
 contents to the model.
 
+## Web app (optional)
+
+Ask Claude to "open the web app". Claude installs the optional `[web]` extra if needed and
+starts `scrub serve` in the background, which opens a page on `http://127.0.0.1:8765`. There
+you can drop PDFs on the page or use **Choose files** / **Choose folder** (the macOS picker),
+watch per-file and per-page progress, read the same result lines and hints as the terminal,
+preview each redacted copy and open the `data/scrubbed/` folder. It calls the same code as
+the CLI; no LLM is involved.
+
+- Only this computer can reach it: it listens on `127.0.0.1`, the launch link carries a
+  one-time token that is swapped for a browser cookie, and requests from other sites are
+  refused (`Host`/`Origin` checks, no CORS).
+- Browsers don't reveal a dropped file's path, so a dropped file is copied to a private
+  temporary folder (only your user can read it, outside the repo), scrubbed, and deleted as
+  soon as scrubbing finishes or fails; leftovers from a crash are deleted on the next start.
+  Uploads are limited to 200 MB; use the picker for larger files (it reads them in place).
+- The page only ever receives redacted copies from `data/scrubbed/`, never an original.
+  Logs list file statuses only.
+
 ## How it stays safe
 
 - Originals are never modified or moved; nothing is written unless verification passes.

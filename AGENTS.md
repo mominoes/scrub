@@ -41,6 +41,7 @@ plainly, do not summarize or quote the content, and explain the safe ways above.
 |------|------|-----------------|
 | `data/incoming/` | optional drop folder for raw PDFs (never modified or moved) | NO |
 | `data/scrubbed/` | redacted copies, same names as the inputs | yes |
+| `$TMPDIR/scrub-uploads-<uid>/` | web app: files dropped on the page, deleted after scrubbing | NO |
 | `identity.example.yaml` | committed template | yes |
 | `identity.yaml` (real, gitignored) | the user's identifiers | NO |
 
@@ -74,6 +75,13 @@ Run via `.venv/bin/scrub` (or `scrub` if the venv is active).
     explains the miss. Safe to read and relay.
 - `scrub fetch-drive-folder URL [--out DIR]`: download a PUBLIC ("anyone with the link")
   Google Drive folder straight to disk (default `data/incoming/`), then run `scrub`.
+- `scrub serve [--port 8765] [--no-open]`: local web app on `127.0.0.1` (needs the `[web]`
+  extra; without it, it exits 2 saying to run `.venv/bin/pip install -e '.[web]'`). Run it
+  in the background; it prints a one-time launch link and opens the browser. The page
+  offers drag-and-drop, the macOS picker, live progress, the same result lines as above,
+  previews of redacted copies, and "open scrubbed folder". Dropped files are streamed to a
+  private temp dir (`$TMPDIR/scrub-uploads-<uid>`, 0700) and deleted when scrubbing ends;
+  never look in it (the hook blocks it). Its log lines are file statuses with masked names.
 
 ## 5. How redaction works (`src/scrub/`)
 
@@ -87,7 +95,9 @@ Run via `.venv/bin/scrub` (or `scrub` if the venv is active).
   re-verifies it with an independent normalized check. Scanned pages are OCR'd: identifier
   word boxes are blanked in the image and masks drawn on top; verification re-OCRs the
   output with confusable-aware fuzzy matching. Fails closed: no bytes on any problem.
-- `cli.py`: path handling and output writing.
+- `core.py` / `messages.py`: `scrub_paths` (shared by every front end) and all result wording.
+- `cli.py`: command line front end. `web.py` (+ `web_static/`): the `scrub serve` front end;
+  no redaction or wording of its own.
 
 Known limits: OCR is macOS only and misses handwriting, stamps and poor scans; on text
 pages, text inside images is only redacted with `--ocr force`; identifiers not in the

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""PreToolUse hook: block tool calls that touch raw inputs, the identity file, or any PDF
-outside data/scrubbed.
+"""PreToolUse hook: block tool calls that touch raw inputs (including the web app's upload
+temp dir), the identity file, or any PDF outside data/scrubbed.
 
 Contract (Claude Code hooks): JSON on stdin ({"tool_name", "tool_input", ...});
 exit 0 = allow, exit 2 = block and stderr is shown to Claude. Any other exit code is a
@@ -24,7 +24,9 @@ from pathlib import Path
 SKIP_KEYS = {"content", "old_string", "new_string", "new_source", "description"}
 PATH_KEYS = {"file_path", "path", "pattern", "notebook_path"}
 # data/private and data/quarantine are legacy dirs (older versions archived originals there).
-PRIVATE = re.compile(r"data/+(incoming|private|quarantine)\b|identity\.yaml", re.I)
+# scrub-uploads-<uid> (system temp dir) briefly holds files dropped on the local web app.
+PRIVATE = re.compile(r"data/+(incoming|private|quarantine)\b|identity\.yaml|scrub-uploads",
+                     re.I)
 PDF = re.compile(r"\.pdf(?![A-Za-z0-9_])", re.I)
 CHAIN = re.compile(r"[;&|`<>\n\r]|\$\(")
 TRUSTED = {"scrub", ".venv/bin/scrub", "./.venv/bin/scrub"}

@@ -24,6 +24,21 @@ def test_block_cat_incoming():
     assert run("Glob", pattern="data/incoming/*")[0] == 2
 
 
+def test_block_web_upload_temp_dir():
+    up = "/var/folders/ab/T/scrub-uploads-501"
+    assert bash(f"ls {up}")[0] == 2
+    assert bash(f"cat {up}/tmpx1/a.txt")[0] == 2
+    assert run("Read", file_path=f"{up}/tmpx1/notes")[0] == 2
+    assert run("Glob", pattern="**/*", path=f"/tmp/Scrub-Uploads-501")[0] == 2
+    assert run("Grep", pattern="x", path=f"{up}/tmpx1")[0] == 2
+
+
+def test_web_upload_dir_name_matches_hook():
+    import pytest
+    web = pytest.importorskip("scrub.web")
+    assert bash(f"ls {web.default_upload_root()}")[0] == 2
+
+
 def test_block_read_identity():
     assert run("Read", file_path="identity.yaml")[0] == 2
     assert run("Read", file_path="/abs/repo/identity.yaml")[0] == 2

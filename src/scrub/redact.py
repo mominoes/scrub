@@ -523,7 +523,7 @@ def format_pages(nums) -> str:
 
 
 def redact_pdf(path, identity: Identity, verify_identity: Identity | None = None,
-               ocr: str = "auto", explain: bool = False) -> Result:
+               ocr: str = "auto", explain: bool = False, on_page=None) -> Result:
     """Redact one PDF. Fails closed: anything but status 'ok' carries no bytes.
 
     ocr: 'auto' OCRs only pages with no text layer, 'force' OCRs every page (also
@@ -531,6 +531,7 @@ def redact_pdf(path, identity: Identity, verify_identity: Identity | None = None
     explain: fill Result.explain with shape-only lines (no values): one per redaction
     ('redacted ...': which identity value, by category and shape, matched where) and, on
     a leak, one per leftover identifier ('leftover ...').
+    on_page: optional callback(page_number_1based, page_count) after each page is redacted.
     """
     import pymupdf
 
@@ -573,6 +574,8 @@ def redact_pdf(path, identity: Identity, verify_identity: Identity | None = None
             _redact_page(page, identity, counts, red_lines)
             if page.number in ocr_idx:
                 _redact_ocr_page(page, identity, counts, red_lines)
+            if on_page:
+                on_page(page.number + 1, doc.page_count)
         doc.set_metadata({})
         doc.del_xml_metadata()
         doc.set_toc([])
