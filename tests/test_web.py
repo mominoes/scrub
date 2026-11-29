@@ -479,3 +479,70 @@ def test_serve_args(monkeypatch):
         cli.main(["serve", "--port", "9001", "--no-open"])
     assert e.value.code == 0
     assert got["port"] == 9001 and got["open_browser"] is False
+
+
+# --- paste a public Drive folder link -------------------------------------------------
+
+DRIVE = "https://drive.google.com/drive/folders/1AbCdEfGhIjKlMnOp?usp=sharing"
+
+
+def fake_fetch(files):
+    """Stands in for drive_fetch.fetch_public_folder: writes `files` {relpath: bytes}."""
+    from scrub import drive_fetch
+
+    def fetch(url, out_dir, max_files=50, quiet=False, strict=False):
+        assert quiet and strict
+        out = []
+        for rel, data in files.items():
+            p = out_dir / rel
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_bytes(data)
+            out.append(drive_fetch._classify(p))
+        return out
+    return fetch
+
+
+def test_drive_link_scrubs_and_leaves_no_temp(env, monkeypatch):
+    src = make_pdf(env.tmp / "labs.pdf")
+    monkeypatch.setattr("scrub.drive_fetch.fetch_public_folder", fake_fetch(
+        {"sub/labs.pdf": src.read_bytes(), "photo.jpg": b"\xff\xd8\xffjpeg",
+         "Jonathan Testperson.pdf": b"<!doctype html><html>quota</html>"}))
+    with client(make_app(env)) as c:
+        r = c.post("/api/fetch-drive", json={"url": DRIVE}, headers=ORIGIN)
+        assert r.status_code == 200, r.text
+        done, events = wait(c, r.json()["job"])
+        assert events[0]["kind"] == "fetch"
+        assert any(ln.startswith("OK sub/labs.pdf") for ln in done["lines"]), done["lines"]
+        assert "Skipped photo.jpg: not a PDF" in done["lines"]
+        assert any(ln.startswith("Skipped ") and "Google blocked" in ln
+                   for ln in done["lines"])
+        assert (env.out / "sub" / "labs.pdf").is_file()
+        assert list(env.uploads.iterdir()) == []
+        assert_clean(json.dumps(done), json.dumps(events))
+
+
+def test_drive_link_rejects_non_drive_urls(env):
+    with client(make_app(env)) as c:
+        for bad in ("https://evil.example/drive/folders/1AbCdEfGhIjKlMnOp",
+                    "http://localhost:1/x", "not a link", "", 5):
+            r = c.post("/api/fetch-drive", json={"url": bad}, headers=ORIGIN)
+            assert r.status_code == 400, bad
+
+
+def test_drive_fetch_failure_is_generic_and_cleans_up(env, monkeypatch):
+    from scrub.drive_fetch import FetchError
+
+    def boom(*a, **k):
+        raise FetchError("could not download folder: secret-details 1AbCdEfGhIjKlMnOp")
+    monkeypatch.setattr("scrub.drive_fetch.fetch_public_folder", boom)
+    with client(make_app(env)) as c:
+        r = c.post("/api/fetch-drive", json={"url": DRIVE}, headers=ORIGIN)
+        done, _ = wait(c, r.json()["job"])
+        assert done["lines"][0].startswith("ERROR: could not download that Drive folder")
+        assert "secret-details" not in json.dumps(done)
+        assert list(env.uploads.iterdir()) == []
+
+
+def test_drive_link_requires_origin_and_login(env):
+    with client(make_app(env), login=False) as c:
+        assert c.post("/api/fetch-drive", json={"url": DRIVE}, headers=ORIGIN).status_code == 403

@@ -199,7 +199,8 @@ async function follow(jobId) {
     if (!resp.ok) { appendLines(["ERROR: lost track of the run"]); return; }
     const data = await resp.json();
     for (const ev of data.events) {
-      if (ev.kind === "file_start") setProgress(`File ${ev.index}/${ev.total}: ${ev.label}`);
+      if (ev.kind === "fetch") setProgress("Downloading from Google Drive...");
+      else if (ev.kind === "file_start") setProgress(`File ${ev.index}/${ev.total}: ${ev.label}`);
       else if (ev.kind === "page") {
         setProgress(`File ${ev.index}/${ev.total}: ${ev.label}, page ${ev.page}/${ev.pages}`);
       } else if (ev.kind === "file_done") {
@@ -258,6 +259,19 @@ function uploadTask(file) {
   };
 }
 
+$("drive-form").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const url = $("drive-url").value.trim();
+  if (!url) return;
+  $("drive-url").value = "";
+  const o = opts();
+  appendLines(["Fetching a Google Drive folder link."]);
+  queue.push(() => {
+    setProgress("Starting the Drive download...");
+    return post("/api/fetch-drive", JSON.stringify({ url, ocr: o.ocr, explain: o.explain }));
+  });
+  runQueue();
+});
 $("collapse-all").addEventListener("click", () => {
   allCollapsed = !allCollapsed;
   document.querySelectorAll("#results .result").forEach((c) => setCollapsed(c, allCollapsed));

@@ -205,3 +205,7 @@ button.icon-btn svg {
   stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;
 }
 .result-head { align-items: center; }
+
+#drive-form { margin-top: 1.25rem; padding-top: 1rem; border-top: 1px solid var(--border, #ddd); }
+#drive-form label { display: block; margin-bottom: 0.5rem; }
+#drive-form input[type="url"] { width: min(32rem, 100%); padding: 0.45rem 0.6rem; margin-right: 0.4rem; }

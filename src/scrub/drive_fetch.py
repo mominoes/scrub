@@ -15,6 +15,10 @@ import re
 from pathlib import Path
 
 FOLDER_ID_RE = re.compile(r"(?:/folders/|folderview\?id=|^)([a-zA-Z0-9_-]{10,})")
+# Stricter shape for the web app, where the text comes from a form field: a bare id or an
+# https://drive.google.com/drive[/u/N]/folders/<id> link, nothing else.
+STRICT_FOLDER_RE = re.compile(
+    r"^(?:https://drive\.google\.com/drive/(?:u/\d+/)?folders/)?([a-zA-Z0-9_-]{10,})/?(?:[?#]\S*)?$")
 HTML_SNIFF = re.compile(rb"^\s*<(!doctype\s+html|html)", re.I)
 
 
@@ -22,10 +26,12 @@ class FetchError(Exception):
     pass
 
 
-def folder_id(url_or_id: str) -> str:
+def folder_id(url_or_id: str, strict: bool = False) -> str:
     s = url_or_id.strip()
-    m = FOLDER_ID_RE.search(s)
+    m = (STRICT_FOLDER_RE.match(s) if strict else FOLDER_ID_RE.search(s))
     if not m:
+        if strict:
+            raise FetchError("that does not look like a Google Drive folder link")
         raise FetchError(f"could not find a Drive folder id in {url_or_id!r}")
     return m.group(1)
 
@@ -42,7 +48,8 @@ def _classify(path: Path) -> dict:
     return {"path": path, "name": path.name, "size": size, "status": "ready"}
 
 
-def fetch_public_folder(url_or_id: str, out_dir: Path, max_files: int = 50) -> list[dict]:
+def fetch_public_folder(url_or_id: str, out_dir: Path, max_files: int = 50,
+                        quiet: bool = False, strict: bool = False) -> list[dict]:
     """Download a public folder's files into out_dir and classify each one.
 
     Returns a list of dicts: {path, name, size, status}, status one of
@@ -53,11 +60,11 @@ def fetch_public_folder(url_or_id: str, out_dir: Path, max_files: int = 50) -> l
     import gdown  # imported lazily: only needed for this one command
 
     out_dir.mkdir(parents=True, exist_ok=True)
-    fid = folder_id(url_or_id)
+    fid = folder_id(url_or_id, strict=strict)
     url = f"https://drive.google.com/drive/folders/{fid}"
     try:
         downloaded = gdown.download_folder(
-            url=url, output=str(out_dir), quiet=False, use_cookies=False,
+            url=url, output=str(out_dir), quiet=quiet, use_cookies=False,
         )
     except Exception as e:  # gdown raises a mix of its own + requests exceptions
         raise FetchError(f"could not download folder: {e}") from e

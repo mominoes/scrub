@@ -99,3 +99,16 @@ def test_cli_moves_skipped_files_aside(tmp_path, monkeypatch):
     assert (out / "lab.pdf").is_file()
     assert (out / "_skipped" / "quota.pdf").is_file()
     assert not (out / "quota.pdf").exists()
+
+
+def test_strict_folder_id():
+    ok = "1AbCdEfGhIjKlMnOp"
+    assert folder_id(f"https://drive.google.com/drive/folders/{ok}?usp=sharing", strict=True) == ok
+    assert folder_id(f"https://drive.google.com/drive/u/1/folders/{ok}", strict=True) == ok
+    assert folder_id(ok, strict=True) == ok
+    for bad in (f"https://evil.example/drive/folders/{ok}",
+                f"http://drive.google.com/drive/folders/{ok}",
+                f"https://drive.google.com.evil.example/drive/folders/{ok}",
+                "a b c d e f g h i j k"):
+        with pytest.raises(FetchError):
+            folder_id(bad, strict=True)

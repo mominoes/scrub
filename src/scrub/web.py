@@ -8,6 +8,8 @@ wording lives here. Local-only by design:
 - Host must be 127.0.0.1:PORT or localhost:PORT; Origin, when sent (and always on POST),
   must be the same; no CORS;
 - only redacted copies inside the scrubbed output dir are ever served;
+- a pasted public Drive folder link is downloaded (no login, no Google account) into the
+  same private temp dir and handled like uploads;
 - dropped files are streamed to a private temp dir (0700, outside the repo) and deleted
   as soon as scrubbing finishes or fails, and on startup/shutdown;
 - logs carry file statuses only (masked labels, no counts, no text).
@@ -213,6 +215,8 @@ def create_app(port=8765, identity_path=None, data_dir=None, upload_root=None,
             return None, IDENTITY_BAD
 
     def _run(job, paths, identity, ocr, explain, cleanup=None):
+        """paths: a list, or a callable returning (list, extra_lines) that runs inside the
+        worker (used by the Drive download)."""
         def on_progress(ev):
             d = {"kind": ev.kind, "index": ev.index, "total": ev.total, "label": ev.label}
             if ev.kind == "page":
@@ -224,11 +228,16 @@ def create_app(port=8765, identity_path=None, data_dir=None, upload_root=None,
                          file=r.output or None)
                 log.info("file %d/%d %s: %s", ev.index, ev.total, ev.label, r.status)
             job.add(d)
+        extra = []
         try:
+            if callable(paths):
+                paths, extra = paths(job)
             results = core.scrub_paths(paths, identity, incoming, out_dir, ocr=ocr,
                                        explain=explain, on_progress=on_progress)
-            lines = [ln for r in results for ln in result_lines(r)]
+            lines = [ln for r in results for ln in result_lines(r)] + extra
             summary = summary_line(results, out_dir)
+        except _DriveError as e:
+            lines, summary = [f"ERROR: {e}"], ""
         except Exception as e:
             log.warning("scrub run failed (%s)", type(e).__name__)
             lines, summary = ["ERROR: could not process; nothing written"], ""
@@ -243,6 +252,34 @@ def create_app(port=8765, identity_path=None, data_dir=None, upload_root=None,
         jobs[job.id] = job
         pool.submit(_run, job, paths, identity, ocr, explain, cleanup)
         return {"job": job.id}
+
+    def _drive_task(url, identity, tmpdir):
+        """Worker-side step: download the public folder into tmpdir (quietly: gdown would
+        print raw file names), drop everything that is not a usable PDF, and return the
+        folder to scrub plus masked "Skipped" lines for what was dropped."""
+        from .drive_fetch import FetchError, fetch_public_folder
+
+        def task(job):
+            job.add({"kind": "fetch"})
+            try:
+                found = fetch_public_folder(url, tmpdir, quiet=True, strict=True)
+            except FetchError as e:
+                msg = str(e)
+                if msg.startswith("could not download folder"):  # raw gdown/requests text
+                    msg = ("could not download that Drive folder. Check it is shared "
+                           "\"Anyone with the link\".")
+                raise _DriveError(msg + "; nothing written") from None
+            extra = []
+            for f in found:
+                if f["status"] == "ready":
+                    continue
+                rel = Path(f["path"]).relative_to(tmpdir).as_posix()
+                extra.append(f"Skipped {core.safe_name(rel, identity)}: "
+                             + _DRIVE_SKIP.get(f["status"], "not usable"))
+                Path(f["path"]).unlink(missing_ok=True)
+            log.info("drive folder fetched: %d file(s), %d skipped", len(found), len(extra))
+            return [str(tmpdir)], extra
+        return task
 
     def _options(body):
         ocr = body.get("ocr", "auto")
@@ -290,6 +327,31 @@ def create_app(port=8765, identity_path=None, data_dir=None, upload_root=None,
         if err:
             return JSONResponse({"error": err, "lines": [err]}, status_code=409)
         return _start(paths, identity, ocr, explain)
+
+    @app.post("/api/fetch-drive")
+    async def fetch_drive(request: Request):
+        body = await _json(request)
+        url = body.get("url")
+        if not isinstance(url, str) or len(url) > 500:
+            return _deny(400, "paste a Google Drive folder link")
+        from .drive_fetch import FetchError, folder_id
+        try:
+            folder_id(url, strict=True)
+        except FetchError as e:
+            return _deny(400, str(e))
+        ocr, explain = _options(body)
+        if ocr is None:
+            return _deny(400, "bad ocr mode")
+        identity, err = _identity()
+        if err:
+            return JSONResponse({"error": err, "lines": [err]}, status_code=409)
+        tmpdir = Path(tempfile.mkdtemp(dir=uploads))  # 0700; removed when the run ends
+        try:
+            return _start(_drive_task(url, identity, tmpdir), identity, ocr, explain,
+                          cleanup=tmpdir)
+        except BaseException:
+            shutil.rmtree(tmpdir, ignore_errors=True)
+            raise
 
     @app.post("/api/upload")
     async def upload(request: Request):
@@ -370,6 +432,17 @@ def create_app(port=8765, identity_path=None, data_dir=None, upload_root=None,
 
 class _TooLarge(Exception):
     pass
+
+
+class _DriveError(Exception):
+    pass
+
+
+_DRIVE_SKIP = {
+    "skipped_non_pdf": "not a PDF",
+    "blocked_by_google": "Google blocked the download (virus-scan or quota page); try again later",
+    "empty": "empty file",
+}
 
 
 def _scrubbed_file(out_dir: Path, rel: str) -> Path | None:

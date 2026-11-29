@@ -21,6 +21,14 @@
   </p>
   <p class="small">Dropped files are copied to a private temporary folder, scrubbed, and the
      copy is deleted right away. For very large files, use Choose files.</p>
+  <form id="drive-form" autocomplete="off">
+    <label for="drive-url">or paste a public Google Drive folder link</label>
+    <input id="drive-url" type="url" placeholder="https://drive.google.com/drive/folders/..." spellcheck="false">
+    <button id="drive-go" type="submit">Fetch and scrub</button>
+    <p class="small">The folder must be shared &ldquo;Anyone with the link&rdquo;. It is downloaded
+       straight to the private temporary folder on this computer (no Google login), scrubbed, and
+       the download is deleted right away. Only PDFs are processed.</p>
+  </form>
 </section>
 
 <section id="options">
