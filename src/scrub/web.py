@@ -220,7 +220,8 @@ def create_app(port=8765, identity_path=None, data_dir=None, upload_root=None,
             if ev.kind == "file_done":
                 r = ev.result
                 d.update(status=r.status, lines=result_lines(r),
-                         preview=f"/files/{quote(r.output)}" if r.output else None)
+                         preview=f"/files/{quote(r.output)}" if r.output else None,
+                         file=r.output or None)
                 log.info("file %d/%d %s: %s", ev.index, ev.total, ev.label, r.status)
             job.add(d)
         try:
@@ -343,6 +344,17 @@ def create_app(port=8765, identity_path=None, data_dir=None, upload_root=None,
         if sys.platform != "darwin":
             return _deny(501, "opening the folder is only supported on macOS")
         runner(["open", str(out_dir)], check=False, timeout=30)
+        return {"ok": True}
+
+    @app.post("/api/open-file")
+    async def open_file(request: Request):
+        if sys.platform != "darwin":
+            return _deny(501, "opening a file is only supported on macOS")
+        rel = (await _json(request)).get("file")
+        target = _scrubbed_file(out_dir, rel) if isinstance(rel, str) else None
+        if target is None:
+            return _deny(404, "not found")
+        runner(["open", "-a", "Preview", str(target)], check=False, timeout=30)
         return {"ok": True}
 
     @app.get("/files/{rel:path}")

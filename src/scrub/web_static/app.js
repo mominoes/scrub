@@ -92,7 +92,7 @@ function appendLines(lines) {
   for (const line of lines) appendLine(line);
 }
 
-function addPreview(label, url) {
+function addPreview(label, url, file) {
   const li = document.createElement("li");
   const b = document.createElement("button");
   b.type = "button";
@@ -102,6 +102,14 @@ function addPreview(label, url) {
     $("preview").src = url;
   });
   li.appendChild(b);
+  if (file) {
+    const o = document.createElement("button");
+    o.type = "button";
+    o.textContent = "Open in Preview";
+    o.title = "Open the redacted copy in macOS Preview";
+    o.addEventListener("click", () => post("/api/open-file", JSON.stringify({ file })));
+    li.appendChild(o);
+  }
   $("files").appendChild(li);
 }
 
@@ -131,7 +139,7 @@ async function follow(jobId) {
       if (ev.kind === "file_start") setProgress(`File ${ev.index}/${ev.total}: ${ev.label}`);
       else if (ev.kind === "page") {
         setProgress(`File ${ev.index}/${ev.total}: ${ev.label}, page ${ev.page}/${ev.pages}`);
-      } else if (ev.kind === "file_done" && ev.preview) addPreview(ev.label, ev.preview);
+      } else if (ev.kind === "file_done" && ev.preview) addPreview(ev.label, ev.preview, ev.file);
     }
     after = data.next;
     if (data.done) {

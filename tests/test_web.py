@@ -384,6 +384,24 @@ def test_open_folder_uses_argument_list(env, monkeypatch):
     assert runner.calls[0][0] == ["open", str(env.out)]
 
 
+def test_open_file_only_opens_scrubbed_pdfs(env, monkeypatch):
+    runner = FakeRunner()
+    monkeypatch.setattr(web.sys, "platform", "darwin")
+    env.out.mkdir(parents=True, exist_ok=True)
+    (env.out / "a.pdf").write_bytes(b"%PDF-1.4")
+    with client(make_app(env, runner)) as c:
+        assert c.post("/api/open-file", json={"file": "a.pdf"},
+                      headers=ORIGIN).json() == {"ok": True}
+        assert runner.calls[0][0][:3] == ["open", "-a", "Preview"]
+        assert runner.calls[0][0][3].endswith("a.pdf")
+        n = len(runner.calls)
+        for bad in ("../a.pdf", "/etc/passwd", "missing.pdf", 5, None):
+            assert c.post("/api/open-file", json={"file": bad},
+                          headers=ORIGIN).status_code == 404
+        assert c.post("/api/open-file", json={"file": "a.pdf"}).status_code == 403
+        assert len(runner.calls) == n
+
+
 # --- identity file and privacy of responses/logs -------------------------------------
 
 def test_missing_identity_file_plain_error(env):
