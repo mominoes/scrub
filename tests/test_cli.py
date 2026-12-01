@@ -95,7 +95,7 @@ def test_explain_on_leak(tmp_path, capsys):
     code, out, _ = run(capsys, str(src), tmp_path=tmp_path, persona_file=pf)
     assert code == 1 and "FAILED split.pdf (leak: name)" in out and "EXPLAIN" not in out
     code, out, _ = run(capsys, str(src), "--explain", tmp_path=tmp_path, persona_file=pf)
-    assert '  EXPLAIN: leftover p1 text: name via normalized check: "Xxxx xx [Xxxx-xxxxxx]' in out
+    assert '  EXPLAIN: leftover pg. 1 text: name via normalized check: "Xxxx xx [Xxxx-xxxxxx]' in out
     assert "person" not in out.lower()
 
 
@@ -113,5 +113,5 @@ def test_scanned_file_ocr_line_and_off(tmp_path, capsys):
     if not ocr.available():
         pytest.skip("OCR (ocrmac) not available")
     code, out, _ = run(capsys, str(scan), tmp_path=tmp_path, persona_file=pf)
-    assert code == 0 and "OK scan.pdf (ocr p1; " in out, out
+    assert code == 0 and "OK scan.pdf (ocr pg. 1; " in out, out
     assert (tmp_path / "data" / "scrubbed" / "scan.pdf").is_file()

@@ -29,7 +29,7 @@ digits -> `0`, punctuation unchanged) and writes a redacted PDF with the same fi
 4. Read the summary lines:
    - `OK name.pdf (name×2, phone×1, ...)`: redacted copy written to `data/scrubbed/name.pdf`.
      Counts are per category; `WARNING` lines mention images the scrubber can't read.
-   - `OK name.pdf (ocr p1-3; ...)`: those pages were scans, redacted via on-device OCR.
+   - `OK name.pdf (ocr pg. 1-3; ...)`: those pages were scans, redacted via on-device OCR.
      Tell the user OCR can miss handwriting, stamps and poor scans.
    - `FAILED ... needs_ocr`: scanned page and OCR is unavailable. On macOS, run the
      `setup-scrub` skill again (it installs OCR), then retry. Elsewhere, scanned PDFs are

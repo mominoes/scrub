@@ -37,7 +37,7 @@ file are redacted, so list every sensitive number (accounts, SSN/SIN, member IDs
 ```
 
 Scanned pages (no text layer) are OCR'd on-device with Apple Vision (macOS; installed with
-everything else). The result line says so: `OK scan.pdf (ocr p1-3; name×2, dob×1)`.
+everything else). The result line says so: `OK scan.pdf (ocr pg. 1-3; name×2, dob×1)`.
 `--ocr force` OCRs every page, which also catches identifiers drawn inside images on text
 pages; `--ocr off` refuses scanned pages as before.
 

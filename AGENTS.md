@@ -56,7 +56,7 @@ Run via `.venv/bin/scrub` (or `scrub` if the venv is active).
   `--ocr auto|force|off` (default `auto`: OCR only scanned pages; `force`: every page, which
   also reads text inside images; `off`: refuse scanned pages).
   Originals are never modified. One line per file:
-  - `OK name.pdf (counts)`: redacted and verified clean. `(ocr p1-3; counts)` means those
+  - `OK name.pdf (counts)`: redacted and verified clean. `(ocr pg. 1-3; counts)` means those
     pages were scanned and redacted via OCR.
   - `FAILED ... needs_ocr`: scanned page and OCR is unavailable (not macOS, `ocrmac`
     missing) or `--ocr off`. Nothing written.
@@ -69,8 +69,8 @@ Run via `.venv/bin/scrub` (or `scrub` if the venv is active).
     matcher), the shape of the identity value that matched, how many words it masks, masked
     context). Use it when something non-personal was masked: it shows which identity
     entry caused it, so the user can fix that entry. On a leak it also adds
-    `EXPLAIN: leftover ...` lines with where the leftover is (`p2 text`,
-    `p1 ocr`, `metadata ...`), which verifier check found it (`word`, `normalized`, `ocr-fuzzy`) and
+    `EXPLAIN: leftover ...` lines with where the leftover is (`pg. 2 text`,
+    `pg. 1 ocr`, `metadata ...`), which verifier check found it (`word`, `normalized`, `ocr-fuzzy`) and
     a shape-only view of it with context, e.g. `phone via normalized check: "Xxx
     [000–000–0000] xx"`. Letters/digits are masked; punctuation is kept because it usually
     explains the miss. Safe to read and relay.

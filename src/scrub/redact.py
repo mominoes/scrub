@@ -390,7 +390,7 @@ def _redact_page(page, identity: Identity, counts: dict, explain=None):
         page.delete_widget(widget)
     words = page.get_text("words")
     hit, cats = _page_hits(words, identity, explain=explain,
-                           where=f"p{page.number + 1} text")
+                           where=f"pg. {page.number + 1} text")
     for c in cats:
         counts[c] = counts.get(c, 0) + 1
     if not hit:
@@ -458,7 +458,7 @@ def _redact_ocr_page(page, identity: Identity, counts: dict, explain=None):
     import pymupdf
     words = _ocr_words(page)
     hit, cats = _page_hits(words, identity, fuzzy=True, explain=explain,
-                           where=f"p{page.number + 1} ocr")
+                           where=f"pg. {page.number + 1} ocr")
     for c in cats:
         counts[c] = counts.get(c, 0) + 1
     if not hit:
@@ -502,7 +502,7 @@ def _redact_ocr_page(page, identity: Identity, counts: dict, explain=None):
 def _all_text(doc) -> list:
     """[(where, text)] for every string that could carry an identifier: page text,
     metadata, outline, attachment names."""
-    out = [(f"p{p.number + 1} text", p.get_text()) for p in doc]
+    out = [(f"pg. {p.number + 1} text", p.get_text()) for p in doc]
     out += [(f"metadata {k}", str(v)) for k, v in (doc.metadata or {}).items() if v]
     out += [("outline", str(t[1])) for t in doc.get_toc()]
     out += [("attachment name", n) for n in doc.embfile_names()]
@@ -510,7 +510,7 @@ def _all_text(doc) -> list:
 
 
 def format_pages(nums) -> str:
-    """[1, 2, 3, 5] -> 'p1-3,5'."""
+    """[1, 2, 3, 5] -> 'pg. 1-3,5'."""
     nums = sorted(set(nums))
     parts, i = [], 0
     while i < len(nums):
@@ -519,7 +519,7 @@ def format_pages(nums) -> str:
             j += 1
         parts.append(str(nums[i]) if i == j else f"{nums[i]}-{nums[j]}")
         i = j + 1
-    return "p" + ",".join(parts)
+    return "pg. " + ",".join(parts)
 
 
 def redact_pdf(path, identity: Identity, verify_identity: Identity | None = None,
@@ -594,7 +594,7 @@ def redact_pdf(path, identity: Identity, verify_identity: Identity | None = None
         try:
             texts = _all_text(out)
             # scanned pages: what a reader would see, re-read by OCR from the output
-            ocr_texts = [(f"p{i + 1} ocr", " ".join(w[4] for w in _ocr_words(out[i])))
+            ocr_texts = [(f"pg. {i + 1} ocr", " ".join(w[4] for w in _ocr_words(out[i])))
                          for i in ocr_idx]
         finally:
             out.close()

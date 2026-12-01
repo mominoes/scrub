@@ -166,7 +166,7 @@ def test_explain_shows_where_and_shape_but_no_values(tmp_path, persona):
     assert res.status == LEAK and res.data == b""
     assert len([x for x in res.explain if x.startswith('leftover')]) == 1
     assert res.explain[0].startswith(
-        'leftover p1 text: name via normalized check: "Xxxx xx [Xxxx-xxxxxx] xxxxx')
+        'leftover pg. 1 text: name via normalized check: "Xxxx xx [Xxxx-xxxxxx] xxxxx')
     joined = " ".join(res.explain).lower()
     assert "test" not in joined and "person" not in joined and "seen" not in joined
 
@@ -179,7 +179,7 @@ def test_explain_redactions_shows_matched_value_shape(tmp_path):
     res = redact_pdf(p, ident, explain=True)
     assert res.status == OK
     assert res.explain == [
-        'redacted p1 text: term via exact match on identity value shaped "xxxxxxx", '
+        'redacted pg. 1 text: term via exact match on identity value shaped "xxxxxxx", '
         'masks 1 word(s): "Xxxxxxx xxx 00 [xxxxxxx] xx xxxx xxxx x"']
     assert "minutes" not in " ".join(res.explain)
     assert redact_pdf(p, ident).explain == []  # opt-in
@@ -191,6 +191,6 @@ def test_explain_flags_words_the_pdf_glued_together():
     # some PDFs store "20 minutes" as one word; a match on part of it masks all of it
     words = [(0, 0, 1, 1, w, 0, 0, i) for i, w in enumerate(["for", "20 minutes", "in"])]
     lines = []
-    hit, _ = _page_hits(words, Identity(extra_terms=["minutes"]), explain=lines, where="p1 text")
+    hit, _ = _page_hits(words, Identity(extra_terms=["minutes"]), explain=lines, where="pg. 1 text")
     assert hit == {1}
     assert lines[0].endswith('the PDF stores "00·xxxxxxx" as one word, so all of it is masked')

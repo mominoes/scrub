@@ -68,8 +68,8 @@ def test_fuzzy_short_variants_need_exact_folded_word(persona):
 
 
 def test_format_pages():
-    assert format_pages([1, 2, 3]) == "p1-3"
-    assert format_pages([5, 1, 3, 2]) == "p1-3,5"
+    assert format_pages([1, 2, 3]) == "pg. 1-3"
+    assert format_pages([5, 1, 3, 2]) == "pg. 1-3,5"
 
 
 def test_ocr_unavailable_keeps_needs_ocr(tmp_path, persona, monkeypatch):
@@ -102,7 +102,7 @@ def test_scanned_pdf_is_redacted(tmp_path, persona):
     assert res.status == OK, (res.status, res.findings)
     assert res.ocr_pages == [1]
     assert {"name", "dob", "phone", "email", "account", "ref", "term"} <= set(res.counts)
-    assert any("OCR used on p1" in w for w in res.warnings)
+    assert any("OCR used on pg. 1" in w for w in res.warnings)
     seen = ocr_text(res.data)
     assert_clean(seen, persona)
     assert "INV-77" in seen  # non-identifying text survives
