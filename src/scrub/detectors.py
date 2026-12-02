@@ -10,6 +10,8 @@ checksum and (where one exists) issuer/institution prefix all agree.
                  transit checksum (weights 3,7,1) must pass.
 - health_card:   Ontario 10 digits (+ optional 2-letter version code), Luhn.
 - sin:           9 digits, Luhn, first digit 1-7 or 9.
+A number typeset one digit per box ("1 3 0 ...", any 9/10 digits passing Luhn) needs no
+label, since ordinary numbers are not laid out that way.
 Bare (unseparated) SINs and health card numbers are ambiguous (any 9/10 digit number
 passes Luhn 1 time in 10), so those also need a nearby label such as "SIN" or "OHIP"
 (or, for health cards, a version code).
@@ -22,7 +24,9 @@ CATEGORIES = ("credit_card", "bank_account", "health_card", "sin")
 
 # One separator between digit groups: a single space/newline, dash, en/em dash or dot.
 _SEPS = " \t\r\n -–—."
-_CHAIN = re.compile(rf"(?<!\d)\d+(?:[{re.escape(_SEPS)}]\d+)*(?!\d)")
+# Digits typeset one per box ("1 | 3 | 0 ...") may have a wider separator (up to 3 non-word
+# characters, e.g. box borders); those only count when every group is a single digit.
+_CHAIN = re.compile(r"(?<!\d)\d+(?:[^\w]{1,3}\d+)*(?!\d)")
 _GROUP = re.compile(r"\d+")
 _VERSION = re.compile(r"[ \t\r\n \-–—]?([A-Z]{2})(?![A-Za-z])")
 _MAX_GROUPS = 20  # up to one digit per group ("4 5 3 2 ..." typeset digit by digit)
@@ -125,6 +129,10 @@ def detect_spans(text: str) -> list:
             for j in range(i, min(len(groups), i + _MAX_GROUPS)):
                 win = groups[i:j + 1]
                 seps = {text[win[k][1]:win[k + 1][0]] for k in range(len(win) - 1)}
+                ones = set(w[2] for w in win) <= set("0123456789") and \
+                    all(len(w[2]) == 1 for w in win)
+                if not ones and any(len(x) != 1 or x not in _SEPS for x in seps):
+                    continue
                 if len({"-" if s in ("-", "–", "—") else
                         "." if s == "." else " " for s in seps}) > 1:
                     continue
@@ -139,16 +147,16 @@ def detect_spans(text: str) -> list:
                     cat = "bank_account"
                 elif 13 <= n <= 19 and _card_groups_ok(lens) and _card_ok(digits):
                     cat = "credit_card"
-                elif n == 10 and (lens in ([10], [4, 3, 3]) or set(lens) == {1}) and \
+                elif n == 10 and (lens in ([10], [4, 3, 3]) or ones) and \
                         digits[0] != "0" and not _repeated(digits) and luhn_ok(digits):
                     vm = _VERSION.match(text, end)
-                    if lens == [4, 3, 3] or vm or _labelled(text, start, _HC_LABEL):
+                    if lens == [4, 3, 3] or ones or vm or _labelled(text, start, _HC_LABEL):
                         if vm:
                             end = vm.end()
                         cat = "health_card"
-                elif n == 9 and (lens in ([9], [3, 3, 3]) or set(lens) == {1}) and \
+                elif n == 9 and (lens in ([9], [3, 3, 3]) or ones) and \
                         digits[0] in "12345679" and not _repeated(digits) and luhn_ok(digits):
-                    if lens == [3, 3, 3] or _labelled(text, start, _SIN_LABEL):
+                    if lens == [3, 3, 3] or ones or _labelled(text, start, _SIN_LABEL):
                         cat = "sin"
                 if cat:
                     found.append((CATEGORIES.index(cat) if cat != "bank_account" else -1,

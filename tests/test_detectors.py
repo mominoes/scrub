@@ -54,5 +54,9 @@ def test_digit_by_digit_spacing():
     assert cats("Card 4 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1.") == \
         [("credit_card", "4 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1")]
     assert cats("SIN 1 3 0 6 9 2 5 4 4") == [("sin", "1 3 0 6 9 2 5 4 4")]
-    assert cats("1 3 0 6 9 2 5 4 4") == []          # still needs a label
+    assert cats("1 3 0 6 9 2 5 4 4") == [("sin", "1 3 0 6 9 2 5 4 4")]   # boxes need no label
+    assert cats("Social insurance number (SIN) of the filer: 1 | 3 | 0 | 6 | 9 | 2 | 5 | 4 | 4") \
+        == [("sin", "1 | 3 | 0 | 6 | 9 | 2 | 5 | 4 | 4")]
+    assert cats("1 3 0 6 9 2 5 4 5") == []          # fails Luhn
+    assert cats("12, 345, 678") == []               # wide separators only for single digits
     assert cats("OHIP 2 9 3 8 4 1 0 6 5 7") == [("health_card", "2 9 3 8 4 1 0 6 5 7")]
