@@ -70,6 +70,42 @@ def cmd_fetch_drive_folder(args):
     return 0
 
 
+def cmd_minimize(args):
+    """Mask all but the kept lines of an already-scrubbed PDF (see minimize.py)."""
+    from .minimize import OK, list_lines, minimize_pdf
+    data = Path(args.data_dir) if args.data_dir else _repo_root() / "data"
+    scrubbed = (data / "scrubbed").resolve()
+    src = Path(args.file).expanduser().resolve()
+    if not src.is_file() or src.suffix.lower() != ".pdf":
+        print(f"ERROR: {args.file}: not a PDF file", file=sys.stderr)
+        return 1
+    if scrubbed not in src.parents:
+        print(f"ERROR: minimize only works on scrubbed copies in {scrubbed}; run scrub on "
+              "the original first.", file=sys.stderr)
+        return 2
+    if args.list:
+        lines = list_lines(src)
+        if lines is None:
+            print(f"FAILED {src.name} (cannot read); nothing written")
+            return 1
+        print("\n".join(lines))
+        return 0
+    out_dir = Path(args.out) if args.out else scrubbed / "minimized"
+    r = minimize_pdf(src, args.keep or [], drop_images=args.drop_images)
+    if r.status != OK:
+        print(f"FAILED {src.name} ({r.status}{': ' + r.detail if r.detail else ''}); "
+              "nothing written")
+        if r.hint:
+            print(f"  HINT: {r.hint}")
+        return 1
+    out_dir.mkdir(parents=True, exist_ok=True)
+    dest = out_dir / src.name
+    dest.write_bytes(r.data)
+    print(f"OK {dest.name} (kept {r.kept} lines, masked {r.masked}; {r.pages} pages)")
+    print(f"Summary: written to {dest}")
+    return 0
+
+
 WEB_EXTRA_MISSING = (
     "ERROR: the web app needs the optional [web] extra, which is not installed. "
     "Claude: install it into the venv with `.venv/bin/pip install -e '.[web]'`, then start "
@@ -140,10 +176,32 @@ def build_serve_parser():
     return p
 
 
+def build_minimize_parser():
+    p = argparse.ArgumentParser(
+        prog="scrub minimize",
+        description="Share the minimum: mask every line of an already-scrubbed PDF "
+                    "(in data/scrubbed) except the lines you keep. --list prints numbered "
+                    "lines; --keep applies a keep-list.")
+    p.add_argument("file", help="a scrubbed PDF inside data/scrubbed")
+    p.add_argument("--list", action="store_true",
+                   help="print every line as <page>.<line><TAB><text> and exit")
+    p.add_argument("--keep", action="append", metavar="IDS",
+                   help="line ids to leave readable: 1.3  1.3-7  2.* (comma separated or "
+                        "repeated); every other line is masked")
+    p.add_argument("--drop-images", action="store_true",
+                   help="remove all images (text inside images cannot be minimized)")
+    p.add_argument("--out", help="output directory (default: data/scrubbed/minimized)")
+    p.add_argument("--data-dir", help=argparse.SUPPRESS)
+    p.set_defaults(func=cmd_minimize)
+    return p
+
+
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
     if argv and argv[0] == "fetch-drive-folder":
         args = build_drive_parser().parse_args(argv[1:])
+    elif argv and argv[0] == "minimize":
+        args = build_minimize_parser().parse_args(argv[1:])
     elif argv and argv[0] == "serve":
         args = build_serve_parser().parse_args(argv[1:])
     else:

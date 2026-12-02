@@ -40,7 +40,7 @@ plainly, do not summarize or quote the content, and explain the safe ways above.
 | Path | What | Agent may read? |
 |------|------|-----------------|
 | `data/incoming/` | optional drop folder for raw PDFs (never modified or moved) | NO |
-| `data/scrubbed/` | redacted copies, same names as the inputs | yes |
+| `data/scrubbed/` | redacted copies, same names as the inputs (`minimized/` holds share-the-minimum copies) | yes |
 | `$TMPDIR/scrub-uploads-<uid>/` | web app: files dropped on the page, deleted after scrubbing | NO |
 | `identity.example.yaml` | committed template | yes |
 | `identity.yaml` (real, gitignored) | the user's identifiers | NO |
@@ -75,6 +75,13 @@ Run via `.venv/bin/scrub` (or `scrub` if the venv is active).
     a shape-only view of it with context, e.g. `phone via normalized check: "Xxx
     [000–000–0000] xx"`. Letters/digits are masked; punctuation is kept because it usually
     explains the miss. Safe to read and relay.
+- `scrub minimize FILE --list | --keep IDS [--drop-images] [--out DIR]`: "share the minimum".
+  FILE must be an already scrubbed copy inside `data/scrubbed/` (refused elsewhere).
+  `--list` prints every line as `<page>.<line><TAB><text>`; `--keep 1.1-3,2.*` masks every
+  line not listed (same-shape masks) into `data/scrubbed/minimized/<name>.pdf`, then
+  re-verifies. Pages with images fail (`images`) unless `--drop-images`. The choice of
+  lines is the `minimize-pdf` skill's job (an LLM reading only the scrubbed copy); this
+  command only applies it.
 - `scrub fetch-drive-folder URL [--out DIR]`: download a PUBLIC ("anyone with the link")
   Google Drive folder straight to disk (default `data/incoming/`), then run `scrub`.
 - `scrub serve [--port 8765] [--no-open] [--identity PATH ...]`: local web app on `127.0.0.1` (needs the `[web]`
@@ -115,5 +122,7 @@ Canadian bank account that passes the strict checks (unlabelled bare SIN/health 
 
 - `scrub-pdf`: scrub PDFs, then read the redacted copies.
 - `setup-scrub`: install and create the identity file.
+- `minimize-pdf`: for sharing with a person: read a scrubbed copy, pick the lines the
+  reader needs, mask the rest with `scrub minimize`.
 - `make-pack`: given a document type, write an extra identity template
   (`identity-<type>.example.yaml`) and have the user fill it in. Extra files are merged with repeated `--identity` flags.
