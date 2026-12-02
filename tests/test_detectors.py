@@ -60,3 +60,10 @@ def test_digit_by_digit_spacing():
     assert cats("1 3 0 6 9 2 5 4 5") == []          # fails Luhn
     assert cats("12, 345, 678") == []               # wide separators only for single digits
     assert cats("OHIP 2 9 3 8 4 1 0 6 5 7") == [("health_card", "2 9 3 8 4 1 0 6 5 7")]
+
+
+def test_bare_number_next_to_name_anchor():
+    t = "Doe, Jane\n130692544\nPage 1 of 36"
+    assert detect_spans(t) == []
+    assert [(c, t[a:b]) for a, b, c in detect_spans(t, [(0, 9)])] == [("sin", "130692544")]
+    assert detect_spans("x" * 200 + "130692544", [(0, 9)]) == []   # too far from the name

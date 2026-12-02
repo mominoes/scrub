@@ -101,7 +101,7 @@ def test_image_pixels_under_text_are_blanked(tmp_path, persona):
     doc[0].insert_image(pymupdf.Rect(60, 55, 400, 80), pixmap=pix, overlay=False)
     doc.saveIncr()
     doc.close()
-    res = redact_pdf(p, persona)
+    res = redact_pdf(p, persona, ocr="off")  # with OCR available, auto reads image pages
     assert res.status == OK
     assert any("image" in w for w in res.warnings)
 

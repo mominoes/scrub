@@ -58,7 +58,8 @@ def find_spans(text: str, identity: Identity) -> list:
     if rx is not None:
         spans += [(m.start(), m.end(), variants[m.lastindex - 1].count_key)
                   for m in rx.finditer(text)]
-    spans += detect_spans(text)  # built-in: cards, SIN, health card, bank accounts
+    # built-in: cards, SIN, health card, bank accounts; names anchor bare SIN/health numbers
+    spans += detect_spans(text, [(a, b) for a, b, c in spans if c == "name"])
     spans.sort(key=lambda s: (s[0], -s[1]))
     merged: list = []
     for s in spans:
@@ -559,10 +560,20 @@ def redact_pdf(path, identity: Identity, verify_identity: Identity | None = None
             return Result(NEEDS_OCR, detail=f"page {scanned[0] + 1}",
                           hint="scanned page with no text layer and OCR is off; "
                                "re-run without --ocr off")
-        ocr_idx = list(range(doc.page_count)) if ocr == "force" else scanned
-        if ocr_idx and not ocr_engine.available():
+        # auto: also OCR text pages that carry images (footers, logos, pasted IDs and
+        # stamps are often images or outlines with no text layer); only if OCR is there
+        with_images = [p.number for p in doc if p.number not in scanned and p.get_images()]
+        if ocr == "force":
+            ocr_idx = list(range(doc.page_count))
+        elif ocr == "auto" and ocr_engine.available():
+            ocr_idx = sorted(scanned + with_images)
+        else:
+            ocr_idx = scanned
+        if [i for i in ocr_idx if i in scanned] and not ocr_engine.available():
             return Result(NEEDS_OCR, detail=f"page {ocr_idx[0] + 1}",
                           hint=ocr_engine.unavailable_hint())
+        if ocr == "force" and not ocr_engine.available():
+            return Result(NEEDS_OCR, detail="page 1", hint=ocr_engine.unavailable_hint())
         n_images = sum(len(doc[i].get_images()) for i in range(doc.page_count)
                        if i not in ocr_idx)
         if n_images:

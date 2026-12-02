@@ -53,7 +53,7 @@ Run via `.venv/bin/scrub` (or `scrub` if the venv is active).
   no args it processes `data/incoming/`. Writes `data/scrubbed/<same name>.pdf` (directory
   inputs mirror their layout; identifiers found in a file name are masked). `--out DIR`
   overrides the output folder; `--identity PATH` overrides the identity file (tests only);
-  `--ocr auto|force|off` (default `auto`: OCR only scanned pages; `force`: every page, which
+  `--ocr auto|force|off` (default `auto`: OCR scanned pages and text pages that contain images; `force`: every page, which
   also reads text inside images; `off`: refuse scanned pages).
   Originals are never modified. One line per file:
   - `OK name.pdf (counts)`: redacted and verified clean. `(ocr pg. 1-3; counts)` means those

@@ -30,6 +30,7 @@ _CHAIN = re.compile(r"(?<!\d)\d+(?:[^\w]{1,3}\d+)*(?!\d)")
 _GROUP = re.compile(r"\d+")
 _VERSION = re.compile(r"[ \t\r\n \-–—]?([A-Z]{2})(?![A-Za-z])")
 _MAX_GROUPS = 20  # up to one digit per group ("4 5 3 2 ..." typeset digit by digit)
+_ANCHOR_GAP = 60  # max characters between a name and a bare number to treat it as labelled
 _CONTEXT = 40  # characters before a number searched for a label
 
 _SIN_LABEL = re.compile(r"(?:\bsin|\bs\.i\.n\.?|social\s+insurance(?:\s+n\w+)?|\bnas)\b"
@@ -119,8 +120,18 @@ def _labelled(text: str, start: int, label: re.Pattern) -> bool:
     return bool(label.search(text[max(0, start - _CONTEXT):start]))
 
 
-def detect_spans(text: str) -> list:
-    """[(start, end, category)] of detected structured identifiers, non-overlapping."""
+def _near_anchor(anchors, start: int, end: int) -> bool:
+    return any(-_ANCHOR_GAP <= start - b <= _ANCHOR_GAP or -_ANCHOR_GAP <= a - end <= _ANCHOR_GAP
+               for a, b in anchors)
+
+
+def detect_spans(text: str, anchors=()) -> list:
+    """[(start, end, category)] of detected structured identifiers, non-overlapping.
+
+    anchors: [(start, end)] of known personal data in text (the person's name); a bare
+    SIN / health card number right next to one counts as labelled, since "Name, First
+    123456789" is how footers and headers print them.
+    """
     found = []  # (priority, -length, start, end, category)
     for chain in _CHAIN.finditer(text):
         groups = [(m.start() + chain.start(), m.end() + chain.start(), m.group())
@@ -150,13 +161,15 @@ def detect_spans(text: str) -> list:
                 elif n == 10 and (lens in ([10], [4, 3, 3]) or ones) and \
                         digits[0] != "0" and not _repeated(digits) and luhn_ok(digits):
                     vm = _VERSION.match(text, end)
-                    if lens == [4, 3, 3] or ones or vm or _labelled(text, start, _HC_LABEL):
+                    if lens == [4, 3, 3] or ones or vm or _labelled(text, start, _HC_LABEL) \
+                            or _near_anchor(anchors, start, end):
                         if vm:
                             end = vm.end()
                         cat = "health_card"
                 elif n == 9 and (lens in ([9], [3, 3, 3]) or ones) and \
                         digits[0] in "12345679" and not _repeated(digits) and luhn_ok(digits):
-                    if lens == [3, 3, 3] or ones or _labelled(text, start, _SIN_LABEL):
+                    if lens == [3, 3, 3] or ones or _labelled(text, start, _SIN_LABEL) \
+                            or _near_anchor(anchors, start, end):
                         cat = "sin"
                 if cat:
                     found.append((CATEGORIES.index(cat) if cat != "bank_account" else -1,
