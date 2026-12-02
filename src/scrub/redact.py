@@ -14,6 +14,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
+from .detectors import detect_spans
 from .identity import Identity, compile_replacer, normalize, variant_regex
 
 MIN_PAGE_CHARS = 20
@@ -57,6 +58,7 @@ def find_spans(text: str, identity: Identity) -> list:
     if rx is not None:
         spans += [(m.start(), m.end(), variants[m.lastindex - 1].count_key)
                   for m in rx.finditer(text)]
+    spans += detect_spans(text)  # built-in: cards, SIN, health card, bank accounts
     spans.sort(key=lambda s: (s[0], -s[1]))
     merged: list = []
     for s in spans:
@@ -123,6 +125,7 @@ def verify_hits(text: str, identity: Identity) -> list:
             m = re.search(variant_regex(v.text), text, re.IGNORECASE)
             if m:
                 hits.append((v.count_key, "word", m.start(), m.end()))
+    hits += [(cat, "detector", a, b) for a, b, cat in detect_spans(text)]
     return hits
 
 

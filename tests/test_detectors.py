@@ -1,0 +1,50 @@
+from scrub.detectors import detect_spans, luhn_ok
+
+
+def cats(text):
+    return [(c, text[a:b]) for a, b, c in detect_spans(text)]
+
+
+def test_credit_cards():
+    assert cats("Card 4111 1111 1111 1111.") == [("credit_card", "4111 1111 1111 1111")]
+    assert cats("5500-0000-0000-0004") == [("credit_card", "5500-0000-0000-0004")]
+    assert cats("amex 378282246310005") == [("credit_card", "378282246310005")]
+    assert cats("4111 1111 1111 1112") == []        # fails Luhn
+    assert cats("1234 5678 9012 3452") == []        # no network prefix
+    assert cats("0000 0000 0000 0000") == []        # masked output is never re-flagged
+
+
+def test_sin():
+    assert cats("130 692 544") == [("sin", "130 692 544")]
+    assert cats("130-692-544") == [("sin", "130-692-544")]
+    assert cats("130692544") == []                  # bare 9 digits need a label
+    assert cats("SIN: 130692544") == [("sin", "130692544")]
+    assert cats("130 692 545") == []                # fails Luhn
+    assert cats("046 454 286") == []                # leading 0 is never issued
+    assert cats("000-000-000") == []
+
+
+def test_health_card_and_bank_account():
+    assert cats("2938-410-657-AB") == [("health_card", "2938-410-657-AB")]
+    assert cats("2938410657") == []                 # bare 10 digits, no label/version
+    assert cats("OHIP 2938410657") == [("health_card", "2938410657")]
+    assert cats("2938-410-658") == []               # fails Luhn
+    assert cats("0000-000-000-XX") == []
+    assert [c for c, _ in cats("004-12342-1234567")] == ["bank_account"]
+    assert [c for c, _ in cats("12342-004-1234567")] == ["bank_account"]
+    assert cats("004-12343-1234567") == []          # transit checksum fails
+    assert cats("999-12342-1234567") == []          # unknown institution
+    assert luhn_ok("4111111111111111")
+
+
+def test_pdf_end_to_end(tmp_path, persona):
+    from conftest import make_pdf, page_text
+    from scrub.redact import OK, redact_pdf
+    pdf = make_pdf(tmp_path / "d.pdf", ["Card 4111 1111 1111 1111 and SIN 130-692-544 done.",
+                                         "Invoice 123456782 total."])
+    res = redact_pdf(pdf, persona)
+    assert res.status == OK, (res.status, res.findings)
+    text = page_text(res.data)
+    assert "4111" not in text and "692" not in text
+    assert "123456782" in text
+    assert {"credit_card", "sin"} <= set(res.counts)

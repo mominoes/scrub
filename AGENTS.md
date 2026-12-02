@@ -96,13 +96,19 @@ Run via `.venv/bin/scrub` (or `scrub` if the venv is active).
   re-verifies it with an independent normalized check. Scanned pages are OCR'd: identifier
   word boxes are blanked in the image and masks drawn on top; verification re-OCRs the
   output with confusable-aware fuzzy matching. Fails closed: no bytes on any problem.
+- `detectors.py`: built-in detectors, always on, no identity entry needed: credit cards
+  (network prefix + length + Luhn), Canadian bank accounts (institution + transit + account,
+  known institution and transit checksum), Ontario health cards (Luhn, 4-3-3 or labelled or
+  version code) and SINs (Luhn, first digit 1-7/9; bare 9 digits need a "SIN" label). Used by
+  both redaction (`find_spans`) and verification (`verify_hits`, check name `detector`).
 - `core.py` / `messages.py`: `scrub_paths` (shared by every front end) and all result wording.
 - `cli.py`: command line front end. `web.py` (+ `web_static/`): the `scrub serve` front end;
   no redaction or wording of its own.
 
 Known limits: OCR is macOS only and misses handwriting, stamps and poor scans; on text
 pages, text inside images is only redacted with `--ocr force`; identifiers not in the
-identity file are not caught (there are no built-in detectors). Say so when handing results to the user.
+identity file are caught only if they are a credit card, SIN, Ontario health card or
+Canadian bank account that passes the strict checks (unlabelled bare SIN/health numbers are not). Say so when handing results to the user.
 
 ## 6. Skills
 
