@@ -119,3 +119,12 @@ def test_load_identity(tmp_path):
     p.write_text("names: ['A B']\ndob: '2000-01-02'\nids:\n  - {label: card no, value: X1}\n")
     i = load_identity(p)
     assert i.names == ["A B"] and i.ids == [("card_no", "X1")] and i.phones == []
+
+
+def test_numeric_variants_match_digit_by_digit():
+    import re
+    from scrub.identity import variant_regex
+    rx = re.compile(variant_regex("20000101"))
+    assert rx.search("DOB 2 0 0 0 0 1 0 1 X")
+    assert rx.search("2000-01-01") and rx.search("20000101")
+    assert not re.search(variant_regex("2000"), "2 0 0 0")  # short numbers stay chunk-level

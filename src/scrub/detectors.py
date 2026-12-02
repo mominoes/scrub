@@ -25,7 +25,7 @@ _SEPS = " \t\r\n -–—."
 _CHAIN = re.compile(rf"(?<!\d)\d+(?:[{re.escape(_SEPS)}]\d+)*(?!\d)")
 _GROUP = re.compile(r"\d+")
 _VERSION = re.compile(r"[ \t\r\n \-–—]?([A-Z]{2})(?![A-Za-z])")
-_MAX_GROUPS = 8
+_MAX_GROUPS = 20  # up to one digit per group ("4 5 3 2 ..." typeset digit by digit)
 _CONTEXT = 40  # characters before a number searched for a label
 
 _SIN_LABEL = re.compile(r"(?:\bsin|\bs\.i\.n\.?|social\s+insurance(?:\s+n\w+)?|\bnas)\b"
@@ -84,7 +84,7 @@ def _card_ok(d: str) -> bool:
 
 
 def _card_groups_ok(g: list) -> bool:
-    if len(g) == 1:
+    if len(g) == 1 or set(g) == {1}:
         return True
     if g[:-1] == [4] * (len(g) - 1) and 1 <= g[-1] <= 4:
         return True
@@ -139,14 +139,14 @@ def detect_spans(text: str) -> list:
                     cat = "bank_account"
                 elif 13 <= n <= 19 and _card_groups_ok(lens) and _card_ok(digits):
                     cat = "credit_card"
-                elif n == 10 and (lens == [10] or lens == [4, 3, 3]) and \
+                elif n == 10 and (lens in ([10], [4, 3, 3]) or set(lens) == {1}) and \
                         digits[0] != "0" and not _repeated(digits) and luhn_ok(digits):
                     vm = _VERSION.match(text, end)
                     if lens == [4, 3, 3] or vm or _labelled(text, start, _HC_LABEL):
                         if vm:
                             end = vm.end()
                         cat = "health_card"
-                elif n == 9 and (lens == [9] or lens == [3, 3, 3]) and \
+                elif n == 9 and (lens in ([9], [3, 3, 3]) or set(lens) == {1}) and \
                         digits[0] in "12345679" and not _repeated(digits) and luhn_ok(digits):
                     if lens == [3, 3, 3] or _labelled(text, start, _SIN_LABEL):
                         cat = "sin"

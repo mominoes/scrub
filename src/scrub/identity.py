@@ -20,6 +20,9 @@ _RIGHT = r"(?![A-Za-z0-9])"
 # the digits inside a longer, unrelated number ("20100199") do not count.
 _LEFT_NUM = r"(?<!\d)"
 _RIGHT_NUM = r"(?!\d)"
+# Numeric variants with at least this many digits also match with a separator between
+# every digit; shorter ones (e.g. a 4-digit year) stay chunk-level to avoid false hits.
+_SPACED_MIN = 6
 _CHUNK = re.compile(r"[^\W_]+")
 
 _MONTHS = ["January", "February", "March", "April", "May", "June", "July",
@@ -232,6 +235,11 @@ def variant_regex(text: str) -> str:
     chunks = _CHUNK.findall(text)
     if not chunks:
         return re.escape(text)
+    if is_numeric(text):
+        digits = "".join(chunks)
+        if len(digits) >= _SPACED_MIN:
+            # numbers (DOBs, phones, IDs) may be typeset one digit at a time: "2 0 0 0 ..."
+            return _LEFT_NUM + _SEP.join(digits) + _RIGHT_NUM
     body = _SEP.join(re.escape(c) for c in chunks)
     if is_numeric(text):
         return _LEFT_NUM + body + _RIGHT_NUM

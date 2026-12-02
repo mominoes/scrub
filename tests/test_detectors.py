@@ -48,3 +48,11 @@ def test_pdf_end_to_end(tmp_path, persona):
     assert "4111" not in text and "692" not in text
     assert "123456782" in text
     assert {"credit_card", "sin"} <= set(res.counts)
+
+
+def test_digit_by_digit_spacing():
+    assert cats("Card 4 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1.") == \
+        [("credit_card", "4 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1")]
+    assert cats("SIN 1 3 0 6 9 2 5 4 4") == [("sin", "1 3 0 6 9 2 5 4 4")]
+    assert cats("1 3 0 6 9 2 5 4 4") == []          # still needs a label
+    assert cats("OHIP 2 9 3 8 4 1 0 6 5 7") == [("health_card", "2 9 3 8 4 1 0 6 5 7")]
