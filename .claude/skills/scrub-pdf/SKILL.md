@@ -58,7 +58,7 @@ digits -> `0`, punctuation unchanged) and writes a redacted PDF with the same fi
 If the user asks to "open the web app" (or wants to drag PDFs onto a page instead):
 
 1. Start it yourself in the background (Bash with `run_in_background`):
-   `.venv/bin/scrub serve`. Do not ask the user to run it.
+   `.venv/bin/scrub serve` (add `--identity identity.yaml --identity identity-<type>.yaml` to include a document pack). Do not ask the user to run it.
 2. If it exits saying the `[web]` extra is missing, run `.venv/bin/pip install -e '.[web]'`
    and start it again. If the port is in use it is probably already running; tell the user
    to switch to that browser tab, or start with `--port 8766`.

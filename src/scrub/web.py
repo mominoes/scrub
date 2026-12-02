@@ -139,7 +139,12 @@ def create_app(port=8765, identity_path=None, data_dir=None, upload_root=None,
     """Build the app. Keyword args exist for tests; `scrub serve` uses the defaults."""
     from .cli import _repo_root
     root = _repo_root()
-    identity_path = Path(identity_path) if identity_path else root / "identity.yaml"
+    if not identity_path:
+        identity_paths = [root / "identity.yaml"]
+    elif isinstance(identity_path, (list, tuple)):
+        identity_paths = [Path(p) for p in identity_path]
+    else:
+        identity_paths = [Path(identity_path)]
     data = Path(data_dir) if data_dir else root / "data"
     incoming, out_dir = data / "incoming", data / "scrubbed"
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -206,11 +211,11 @@ def create_app(port=8765, identity_path=None, data_dir=None, upload_root=None,
             "Not authorized. Ask Claude to open the scrub web app again.", status_code=403))
 
     def _identity():
-        if not identity_path.is_file():
+        if not all(p.is_file() for p in identity_paths):
             return None, IDENTITY_MISSING
         from .identity import load_identity
         try:
-            return load_identity(identity_path), None
+            return load_identity(identity_paths), None
         except Exception:  # never echo the parser message: it can quote file contents
             return None, IDENTITY_BAD
 

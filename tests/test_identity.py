@@ -128,3 +128,18 @@ def test_numeric_variants_match_digit_by_digit():
     assert rx.search("DOB 2 0 0 0 0 1 0 1 X")
     assert rx.search("2000-01-01") and rx.search("20000101")
     assert not re.search(variant_regex("2000"), "2 0 0 0")  # short numbers stay chunk-level
+
+
+def test_people_and_merged_files(tmp_path):
+    a = tmp_path / "a.yaml"
+    b = tmp_path / "b.yaml"
+    a.write_text('names: ["Jonathan Testperson"]\ndob: "1984-07-09"\n')
+    b.write_text('people: ["Pat Landlord"]\nids:\n  - {label: parking_spot, value: "P2-114"}\n')
+    idt = load_identity([a, b])
+    assert idt.names == ["Jonathan Testperson"] and idt.people == ["Pat Landlord"]
+    assert idt.dob == "1984-07-09"
+    keys = {v.count_key for v in idt.variants()}
+    assert {"name", "person", "parking_spot"} <= keys
+    assert {"landlord, pat", "pat landlord", "landlord"} <= {
+        v.text.lower() for v in idt.variants() if v.count_key == "person"}
+    assert verify_text("Pat Landlord parks at P2-114", idt) == ["parking_spot", "person"]

@@ -19,12 +19,14 @@ def _repo_root() -> Path:
 
 def _load_identity(args):
     from .identity import load_identity
-    path = Path(args.identity).expanduser() if args.identity else _repo_root() / "identity.yaml"
-    if not path.is_file():
+    paths = ([Path(a).expanduser() for a in args.identity] if args.identity
+             else [_repo_root() / "identity.yaml"])
+    missing = [p for p in paths if not p.is_file()]
+    if missing:
         print("ERROR: identity file not found. Copy identity.example.yaml to identity.yaml "
               "and edit it in your own editor.", file=sys.stderr)
         return None
-    return load_identity(path)
+    return load_identity(paths)
 
 
 def cmd_scrub(args):
@@ -82,7 +84,8 @@ def cmd_serve(args):
         print(WEB_EXTRA_MISSING, file=sys.stderr)
         return 2
     from .web import serve
-    return serve(port=args.port, open_browser=not args.no_open, identity_path=args.identity,
+    paths = [Path(a).expanduser() for a in args.identity] if args.identity else None
+    return serve(port=args.port, open_browser=not args.no_open, identity_path=paths,
                  data_dir=args.data_dir)
 
 
@@ -93,7 +96,9 @@ def build_parser():
                     "Writes a redacted copy of each PDF, same file name, to data/scrubbed. "
                     "Originals are never modified. Other commands: scrub fetch-drive-folder URL, scrub serve (local web app).")
     p.add_argument("paths", nargs="*", help="PDF files or directories; omit for data/incoming")
-    p.add_argument("--identity", help="identity YAML (default: ./identity.yaml in repo root)")
+    p.add_argument("--identity", action="append", metavar="PATH",
+                   help="identity YAML (default: ./identity.yaml in repo root); repeat the "
+                        "flag to merge several files, e.g. identity-lease.yaml")
     p.add_argument("--out", help="output directory (default: data/scrubbed)")
     p.add_argument("--ocr", choices=["auto", "off", "force"], default="auto",
                    help="auto: OCR only scanned pages (default); force: OCR every page, "
@@ -127,7 +132,9 @@ def build_serve_parser():
                     "one-time launch link and opens it in the browser.")
     p.add_argument("--port", type=int, default=8765, help="port on 127.0.0.1 (default 8765)")
     p.add_argument("--no-open", action="store_true", help="do not open the browser")
-    p.add_argument("--identity", help=argparse.SUPPRESS)
+    p.add_argument("--identity", action="append", metavar="PATH",
+                   help="identity YAML (default: ./identity.yaml); repeat to merge several, "
+                        "e.g. a document pack identity-lease.yaml")
     p.add_argument("--data-dir", help=argparse.SUPPRESS)
     p.set_defaults(func=cmd_serve)
     return p

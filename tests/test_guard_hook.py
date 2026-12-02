@@ -101,3 +101,10 @@ def test_fail_closed_on_bad_input():
     p = subprocess.run([sys.executable, str(HOOK)], input="not json",
                        capture_output=True, text=True)
     assert p.returncode == 2
+
+
+def test_block_pack_identity_but_not_its_template():
+    assert run("Read", file_path="identity-lease-on.yaml")[0] == 2
+    assert run("Read", file_path="/abs/repo/identity-lease.yaml")[0] == 2
+    assert run("Read", file_path="identity-lease-on.example.yaml")[0] == 0
+    assert bash("scrub x.pdf --identity fake-person.yaml")[0] == 0

@@ -25,7 +25,8 @@ SKIP_KEYS = {"content", "old_string", "new_string", "new_source", "description"}
 PATH_KEYS = {"file_path", "path", "pattern", "notebook_path"}
 # data/private and data/quarantine are legacy dirs (older versions archived originals there).
 # scrub-uploads-<uid> (system temp dir) briefly holds files dropped on the local web app.
-PRIVATE = re.compile(r"data/+(incoming|private|quarantine)\b|identity\.yaml|scrub-uploads",
+PRIVATE = re.compile(r"data/+(incoming|private|quarantine)\b|identity\.yaml"
+                     r"|identity-(?![\w.-]*\.example\.yaml)[\w.-]*\.yaml|scrub-uploads",
                      re.I)
 PDF = re.compile(r"\.pdf(?![A-Za-z0-9_])", re.I)
 CHAIN = re.compile(r"[;&|`<>\n\r]|\$\(")

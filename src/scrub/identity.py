@@ -40,6 +40,7 @@ class Variant:
 class Identity:
     names: list = field(default_factory=list)
     aliases: list = field(default_factory=list)
+    people: list = field(default_factory=list)  # other people's names (landlord, family)
     dob: str = ""
     addresses: list = field(default_factory=list)
     phones: list = field(default_factory=list)
@@ -52,6 +53,8 @@ class Identity:
         out: list[Variant] = []
         for n in list(self.names) + list(self.aliases):
             out += [Variant("NAME", "name", v) for v in _name_variants(n)]
+        for n in self.people:
+            out += [Variant("NAME", "person", v) for v in _name_variants(n)]
         if self.dob:
             out += [Variant("DOB", "dob", v) for v in _dob_variants(self.dob)]
         for p in self.phones:
@@ -76,7 +79,30 @@ class Identity:
         return uniq
 
 
-def load_identity(path) -> Identity:
+def load_identity(*paths) -> Identity:
+    """Load one or more identity files (paths or lists of paths) and merge them: lists are
+    concatenated; a single-valued field (dob) keeps the first non-empty value."""
+    flat = []
+    for p in paths:
+        flat += list(p) if isinstance(p, (list, tuple)) else [p]
+    if not flat:
+        raise ValueError("no identity file given")
+    merged = _load_one(flat[0])
+    for p in flat[1:]:
+        o = _load_one(p)
+        merged.names += o.names
+        merged.aliases += o.aliases
+        merged.people += o.people
+        merged.dob = merged.dob or o.dob
+        merged.addresses += o.addresses
+        merged.phones += o.phones
+        merged.emails += o.emails
+        merged.ids += o.ids
+        merged.extra_terms += o.extra_terms
+    return merged
+
+
+def _load_one(path) -> Identity:
     data = yaml.safe_load(Path(path).read_text(encoding="utf-8")) or {}
 
     def strs(key):
@@ -88,7 +114,7 @@ def load_identity(path) -> Identity:
             label = re.sub(r"\W+", "_", str(item.get("label") or "id").strip()) or "id"
             ids.append((label, str(item["value"]).strip()))
     return Identity(
-        names=strs("names"), aliases=strs("aliases"),
+        names=strs("names"), aliases=strs("aliases"), people=strs("people"),
         dob=str(data.get("dob") or "").strip(),
         addresses=strs("addresses"), phones=strs("phones"), emails=strs("emails"),
         ids=ids, extra_terms=strs("extra_terms"),

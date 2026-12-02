@@ -52,7 +52,8 @@ Run via `.venv/bin/scrub` (or `scrub` if the venv is active).
 - `scrub [PATH ...]`: redact PDFs. PATH can be files or directories anywhere on disk; with
   no args it processes `data/incoming/`. Writes `data/scrubbed/<same name>.pdf` (directory
   inputs mirror their layout; identifiers found in a file name are masked). `--out DIR`
-  overrides the output folder; `--identity PATH` overrides the identity file (tests only);
+  overrides the output folder; `--identity PATH` overrides the identity file (repeat to merge several, e.g. a
+  document pack `identity-lease-on.yaml`; those are as private as `identity.yaml`);
   `--ocr auto|force|off` (default `auto`: OCR scanned pages and text pages that contain images; `force`: every page, which
   also reads text inside images; `off`: refuse scanned pages).
   Originals are never modified. One line per file:
@@ -76,7 +77,7 @@ Run via `.venv/bin/scrub` (or `scrub` if the venv is active).
     explains the miss. Safe to read and relay.
 - `scrub fetch-drive-folder URL [--out DIR]`: download a PUBLIC ("anyone with the link")
   Google Drive folder straight to disk (default `data/incoming/`), then run `scrub`.
-- `scrub serve [--port 8765] [--no-open]`: local web app on `127.0.0.1` (needs the `[web]`
+- `scrub serve [--port 8765] [--no-open] [--identity PATH ...]`: local web app on `127.0.0.1` (needs the `[web]`
   extra; without it, it exits 2 saying to run `.venv/bin/pip install -e '.[web]'`). Run it
   in the background; it prints a one-time launch link and opens the browser. The page
   offers drag-and-drop, the macOS picker, live progress, the same result lines as above,
@@ -114,3 +115,5 @@ Canadian bank account that passes the strict checks (unlabelled bare SIN/health 
 
 - `scrub-pdf`: scrub PDFs, then read the redacted copies.
 - `setup-scrub`: install and create the identity file.
+- `make-pack`: given a document type, write an extra identity template
+  (`identity-<type>.example.yaml`) and have the user fill it in. Extra files are merged with repeated `--identity` flags.

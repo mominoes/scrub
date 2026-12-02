@@ -546,3 +546,17 @@ def test_drive_fetch_failure_is_generic_and_cleans_up(env, monkeypatch):
 def test_drive_link_requires_origin_and_login(env):
     with client(make_app(env), login=False) as c:
         assert c.post("/api/fetch-drive", json={"url": DRIVE}, headers=ORIGIN).status_code == 403
+
+
+def test_several_identity_files_are_merged(env):
+    pack = env.tmp / "pack.yaml"
+    pack.write_text('people: ["Pat Landlord"]\n')
+    pdf = make_pdf(env.tmp / "lease.pdf", ["Landlord Pat Landlord signs for Jonathan Testperson."])
+    with client(make_app(env, identity_path=[env.identity, pack])) as c:
+        r = upload(c, "lease.pdf", pdf.read_bytes())
+        done, _ = wait(c, r.json()["job"])
+    assert any("person×" in line and "name×" in line for line in done["lines"]), done["lines"]
+    # one missing file of several is still the plain "missing" error
+    with client(make_app(env, identity_path=[env.identity, env.tmp / "nope.yaml"])) as c:
+        r = upload(c, "lease.pdf", pdf.read_bytes())
+        assert r.status_code == 409 and "identity file missing" in r.json()["error"]
