@@ -25,8 +25,10 @@ cp identity.example.yaml identity.yaml   # then edit identity.yaml in your own e
 
 `identity.yaml` (gitignored) lists what to redact: names, DOB, addresses, phones, emails,
 account numbers, extra terms. Variants (name orderings, initials, date and phone formats)
-are generated automatically. There are no built-in detectors: only values in your identity
-file are redacted, so list every sensitive number (accounts, SSN/SIN, member IDs) under `ids`.
+are generated automatically. Credit cards, Canadian bank accounts, Ontario health cards and
+SINs are also caught by built-in checksum detectors without an identity entry (a bare 9-digit
+SIN needs a "SIN" label nearby). List every other sensitive number (member IDs, other account
+numbers) under `ids`.
 
 ## Use
 
@@ -89,7 +91,7 @@ the CLI; no LLM is involved.
   read cannot be redacted (or flagged).
 - On text pages, text drawn inside images is only redacted where the page has a text layer
   for it, unless you use `--ocr force`.
-- Only what's in your identity file is redacted. Unlisted numbers, and other people's
+- Only what's in your identity file, plus the built-in detectors above, is redacted. Other numbers, and other people's
   emails, phones and addresses, are left as they are. Skim the output before sharing it
   more widely.
 - Masks keep length and capitalization, so they leak word shape.

@@ -34,8 +34,8 @@ digits -> `0`, punctuation unchanged) and writes a redacted PDF with the same fi
    Nothing is written for any failed file, so there is nothing to read.
 5. For `OK` files, open the redacted copy with the Read tool at `data/scrubbed/<name>.pdf`
    and do whatever the user asked with it. Tell them redaction is pattern-based: identifiers
-   not in their identity file or the built-in detectors (email, phone, postal code, 8+ digit
-   numbers) are NOT removed, and text inside images is not touched, so they should skim the
+   not in their identity file or the built-in detectors (credit cards, Canadian bank accounts,
+   Ontario health cards, SINs) are NOT removed, and text inside images is not touched, so they should skim the
    copy before sharing it elsewhere.
 
 ## Notes
