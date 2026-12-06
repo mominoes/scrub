@@ -84,6 +84,53 @@ the CLI; no LLM is involved.
 - Page images for OCR stay in memory; nothing is written to disk.
 - Identifiers in a file name are masked in the output name.
 
+### Architecture
+
+```mermaid
+flowchart LR
+    subgraph USER["You"]
+        ID["identity.yaml<br/>(typed by you)"]
+        REQ["&quot;scrub ~/lab.pdf&quot;"]
+    end
+
+    subgraph LLM["Claude Code (LLM)"]
+        RULES["AGENTS.md rules"]
+        SKILL["Skill: scrub-pdf"]
+        READ["Read scrubbed copy<br/>and answer"]
+    end
+
+    HOOK{{"guard_private.py hook<br/>blocks raw files,<br/>identity files,<br/>PDFs outside data/scrubbed"}}
+
+    subgraph LOCAL["Your Mac (plain Python, no LLM)"]
+        SCRUB["scrub"]
+        MATCH["Match variants<br/>+ checksum detectors<br/>(+ on-device OCR)"]
+        REDACT["Delete text + pixels,<br/>redraw masks,<br/>strip metadata"]
+        VERIFY{"Independent<br/>verify"}
+        OUT[("data/scrubbed/lab.pdf")]
+        FAIL["FAILED: leak<br/>nothing written"]
+        WEB["Web app<br/>(scrub serve)"]
+    end
+
+    REQ --> RULES --> SKILL
+    SKILL -- "path passed unread" --> HOOK
+    HOOK -- "allowed: scrub &lt;path&gt;" --> SCRUB
+    ID --> SCRUB
+    WEB --> SCRUB
+    SCRUB --> MATCH --> REDACT --> VERIFY
+    VERIFY -- "clean" --> OUT
+    VERIFY -- "leftover" --> FAIL
+    OUT --> READ
+
+    classDef input fill:#e9d5ff,stroke:#7c3aed
+    classDef safe fill:#bbf7d0,stroke:#15803d
+    classDef refused fill:#fecaca,stroke:#b91c1c
+    class ID,REQ input
+    class OUT,READ safe
+    class FAIL,HOOK refused
+```
+
+Purple: your inputs. Green: safe to share. Red: blocked or refused, nothing written.
+
 ## Limits
 
 - OCR is macOS only. Elsewhere, scanned pages are refused (`needs_ocr`).
